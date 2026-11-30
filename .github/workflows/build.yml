@@ -23,6 +23,13 @@ jobs:
           assert html.rstrip().endswith("</html>")
           assert 'id="gRemind"' in html and 'id="gNotify"' in html
           assert "function splitSpeech" in html
+          assert "NoorAndroid.requestNotificationPermission" in html
+          assert "NoorAndroid.scheduleDailyReminder" in html
+          manifest = Path("app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+          assert "android.permission.INTERNET" not in manifest
+          assert "android.permission.POST_NOTIFICATIONS" in manifest
+          assert Path("app/src/main/java/com/qarinoor/reader/ReminderReceiver.java").exists()
+          assert Path("app/src/main/res/mipmap/ic_launcher.xml").exists()
           scripts = re.findall(r"<script(?:\s[^>]*)?>([\s\S]*?)</script>", html, re.I)
           inline = [s for s in scripts if s.strip()]
           assert inline, "No inline JavaScript found"
