@@ -59,7 +59,7 @@ public class MainActivity extends Activity {
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
                 intent.setType("*/*");
                 intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/pdf",
-                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"});
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/epub+zip", "text/plain"});
                 startActivityForResult(intent, PICK_DOCUMENT);
                 return true;
             }
