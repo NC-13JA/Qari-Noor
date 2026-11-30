@@ -22,10 +22,10 @@ jobs:
           assert html.lower().startswith("<!doctype html>")
           assert html.rstrip().endswith("</html>")
           assert 'id="gRemind"' in html and 'id="gNotify"' in html
-          scripts = re.findall(r"<script(?:\\s[^>]*)?>([\\s\\S]*?)</script>", html, re.I)
+          scripts = re.findall(r"<script(?:\s[^>]*)?>([\s\S]*?)</script>", html, re.I)
           inline = [s for s in scripts if s.strip()]
           assert inline, "No inline JavaScript found"
-          Path("/tmp/qari-noor-inline.js").write_text("\\n;\\n".join(inline), encoding="utf-8")
+          Path("/tmp/qari-noor-inline.js").write_text("\n;\n".join(inline), encoding="utf-8")
           print(f"HTML OK; checked {len(inline)} inline script block(s)")
           PY
           node --check /tmp/qari-noor-inline.js
