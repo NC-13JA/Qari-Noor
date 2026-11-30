@@ -1,0 +1,12 @@
+{
+  "name": "قارئ نور",
+  "short_name": "قارئ نور",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#111111",
+  "theme_color": "#1c1c1c",
+  "description": "قارئ كتب عربي لملفات PDF وDOCX"
+}
