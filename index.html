@@ -375,7 +375,7 @@
     t.textContent = msg; t.classList.add("show");
     clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2200);
   }
-  function contentEl() { return cur && cur.kind === "docx" ? docEl : pagesEl; }
+  function contentEl() { return cur && cur.kind !== "pdf" ? docEl : pagesEl; }
   function curRatio() { const h = contentEl().offsetHeight; return h ? viewer.scrollTop / h : 0; }
   function topOf(el) { return el.getBoundingClientRect().top - viewer.getBoundingClientRect().top + viewer.scrollTop; }
   function setBarH() { document.documentElement.style.setProperty("--bar-h", $("bar").offsetHeight + "px"); }
@@ -597,6 +597,7 @@
     observer.disconnect();
 
     const isPdf = cur.kind === "pdf";
+    $("gotoInput").disabled = !isPdf; $("gotoBtn").disabled = !isPdf;
     ["gotoInput", "gotoBtn", "zoomIn", "zoomOut"].forEach(i => $(i).disabled = !isPdf);
     ["fontIn", "fontOut"].forEach(i => $(i).disabled = isPdf);
 
@@ -714,7 +715,7 @@
     docEl.hidden = false;
     docEl.innerHTML = result.value;
     docEl.style.fontSize = settings.font + "px";
-    applyStyle();
+    applyStyle(); applyReaderLayout();
     viewer.scrollTop = ratio * docEl.offsetHeight;
   }
 
