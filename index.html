@@ -268,6 +268,7 @@
     a[k] = a[k] || { min: 0, books: [] };
     fn(a[k]);
     localStorage.setItem("noorActivity", JSON.stringify(a));
+    if (window.NoorAndroid && window.NoorAndroid.markReadToday) NoorAndroid.markReadToday();
   }
   function periodKeys(period) {
     const n = period === "day" ? 1 : period === "week" ? 7 : 30;
@@ -490,6 +491,10 @@
         target: Math.max(1, parseInt($("gTarget").value, 10) || 1)
       };
       settings.reminder = $("gRemind").value;
+      if (window.NoorAndroid) {
+        if (settings.reminder) NoorAndroid.scheduleDailyReminder(settings.reminder);
+        else NoorAndroid.cancelDailyReminder();
+      }
       saveSettings();
       closePanel();
       renderLibrary();
@@ -505,16 +510,18 @@
     };
   };
 
-  // Reminders: calm by design. Off unless the user sets a time, at most one per day,
-  // and skipped on any day the user has already read.
-  function notify(title, body) {
-    if ("Notification" in window && Notification.permission === "granted") {
-      new Notification(title, { body, silent: true });
-    } else {
-      toast(title + " " + body);
-    }
-  }
-  setInterval(() => {
+  // Native Android schedules reminders even while the app is closed.
+  window.onNativeNotificationPermission = granted => {
+    const hint = $("hint");
+    if (hint) hint.textContent = granted
+      ? "تم السماح بإشعارات أندرويد 🔔"
+      : "لم يتم منح إذن الإشعارات. يمكنك تفعيله من إعدادات التطبيق.";
+    if (granted && settings.reminder && window.NoorAndroid) NoorAndroid.scheduleDailyReminder(settings.reminder);
+  };
+  function notify(title, body) { toast(title + " " + body); }
+
+  // Browser preview fallback only. The installed APK uses Android AlarmManager.
+  if (!window.NoorAndroid) setInterval(() => {
     if (!settings.reminder) return;
     const now = new Date();
     const hhmm = pad(now.getHours()) + ":" + pad(now.getMinutes());
