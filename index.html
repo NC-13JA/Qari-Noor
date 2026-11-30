@@ -724,7 +724,7 @@
   async function openTxt(blob, ratio) {
     cur.kind = "txt"; docEl.hidden = false; pagesEl.hidden = true;
     docEl.style.whiteSpace = "pre-wrap"; docEl.textContent = await blob.text();
-    applyReaderLayout(); viewer.scrollTop = ratio * docEl.offsetHeight;
+    applyReaderLayout(); restoreHighlights(); viewer.scrollTop = ratio * docEl.offsetHeight;
   }
   async function openEpub(blob, ratio) {
     if (!window.JSZip) { toast("قارئ EPUB غير جاهز"); return; }
@@ -740,7 +740,19 @@
     const chapters=[];
     for (const href of spine) { const path=(dir+href).replace(/\\/g,"/"); const file=zip.file(path); if(!file) continue; const html= new DOMParser().parseFromString(await file.async("text"),"text/html"); if(html.body) chapters.push(html.body.innerHTML); }
     cur.kind="epub"; docEl.hidden=false; pagesEl.hidden=true; docEl.style.whiteSpace="normal"; docEl.innerHTML=chapters.join("<hr>");
-    applyReaderLayout(); viewer.scrollTop=ratio*docEl.offsetHeight;
+    applyReaderLayout(); restoreHighlights(); viewer.scrollTop=ratio*docEl.offsetHeight;
+  }
+  function restoreHighlights() {
+    for (const item of (cur?.meta?.highlights||[])) {
+      if (!item.quote) continue;
+      const walker=document.createTreeWalker(docEl,NodeFilter.SHOW_TEXT); let node,done=false;
+      while ((node=walker.nextNode())) { const at=node.textContent.indexOf(item.quote); if(at<0)continue;
+        const range=document.createRange(); range.setStart(node,at); range.setEnd(node,at+item.quote.length);
+        const mark=document.createElement("mark"); mark.className="reader-highlight";
+        try { range.surroundContents(mark); done=true; } catch(e) {}
+        if(done) break;
+      }
+    }
   }
 
   // ---------- Position, progress, finishing ----------
@@ -1084,26 +1096,26 @@
   };
 
   function applyReaderLayout() {
-    docEl.style.setProperty("--reader-font", $("readerFont")?.value || "Tahoma");
-    docEl.style.setProperty("--reader-line", (Number($("lineRange")?.value || 19)/10).toFixed(1));
-    docEl.style.setProperty("--reader-margin", ($("marginRange")?.value || 36)+"px");
-    docEl.style.fontSize=settings.font+"px";
     if ($("readerFont")) $("readerFont").value=settings.readerFont||"Tahoma";
     if ($("lineRange")) $("lineRange").value=settings.lineHeight||19;
     if ($("marginRange")) $("marginRange").value=settings.margin||36;
+    docEl.style.setProperty("--reader-font", settings.readerFont||"Tahoma");
+    docEl.style.setProperty("--reader-line", (Number(settings.lineHeight||19)/10).toFixed(1));
+    docEl.style.setProperty("--reader-margin", (settings.margin||36)+"px");
+    docEl.style.fontSize=settings.font+"px";
   }
   function selectedSpeechLanguage(textSample = "") {
     const chosen=$("speechLang").value; if(chosen!=="auto") return chosen;
     const sample=textSample || (cur?.kind==="pdf" ? "" : docEl.innerText.slice(0,1500));
-    if(/[\\u0600-\\u06FF]/.test(sample)) return "ar";
-    if(/[\\u0400-\\u04FF]/.test(sample)) return "ru";
-    if(/[\\u4E00-\\u9FFF]/.test(sample)) return "zh";
-    if(/[\\u3040-\\u30FF]/.test(sample)) return "ja";
+    if(/[\u0600-\u06FF]/.test(sample)) return "ar";
+    if(/[\u0400-\u04FF]/.test(sample)) return "ru";
+    if(/[\u4E00-\u9FFF]/.test(sample)) return "zh";
+    if(/[\u3040-\u30FF]/.test(sample)) return "ja";
     if(/[àâçéèêëîïôùûüÿœ]/i.test(sample)) return "fr";
     return "en";
   }
   function refreshVoices(){ const sel=$("speechVoice"), old=sel.value; sel.innerHTML="<option value=\"\">افتراضي الجهاز</option>"; speechSynthesis.getVoices().forEach(v=>{const o=document.createElement("option");o.value=v.name;o.textContent=v.name+" ("+v.lang+")";sel.appendChild(o);}); if([...sel.options].some(o=>o.value===old))sel.value=old; }
-  speechSynthesis?.addEventListener?.("voiceschanged",refreshVoices); refreshVoices();
+  window.speechSynthesis?.addEventListener?.("voiceschanged",refreshVoices); if(window.speechSynthesis) refreshVoices();
   ["readerFont","lineRange","marginRange"].forEach(id=>$(id).addEventListener("input",()=>{applyReaderLayout();settings.readerFont=$("readerFont").value;settings.lineHeight=$("lineRange").value;settings.margin=$("marginRange").value;saveSettings();}));
   $("highlightBtn").onclick=()=>{const sel=getSelection();if(!sel||sel.isCollapsed||!docEl.contains(sel.anchorNode)){toast("حدد نصاً داخل الكتاب أولاً");return;}const quote=sel.toString().trim();if(!quote)return;const mark=document.createElement("mark");mark.className="reader-highlight";try{sel.getRangeAt(0).surroundContents(mark);cur.meta.highlights=cur.meta.highlights||[];cur.meta.highlights.push({quote,ratio:curRatio(),created:Date.now()});saveMeta(cur.meta);toast("تم تظليل النص");}catch(e){toast("حدد جزءاً من فقرة واحدة");}closeSheet();};
   $("notesBtn").onclick=()=>{closeSheet();const body=openPanel("📝 ملاحظات الكتاب");const box=document.createElement("textarea");box.placeholder="اكتب ملاحظتك أو حدد نصاً ثم أضف ملاحظة";box.style.cssText="width:100%;min-height:90px;background:#222;color:#eee;border:1px solid #555;border-radius:8px;padding:10px";const save=mkBtn("","حفظ الملاحظة");const list=document.createElement("div");(cur.meta.notes||[]).forEach((n,i)=>{const d=document.createElement("div");d.className="note-card";d.textContent=n.text;const small=document.createElement("small");small.textContent=new Date(n.created).toLocaleString();d.prepend(small);list.appendChild(d);});save.onclick=async()=>{const text=box.value.trim();if(!text)return;cur.meta.notes=cur.meta.notes||[];cur.meta.notes.push({text,ratio:curRatio(),created:Date.now()});await saveMeta(cur.meta);box.value="";toast("حُفظت الملاحظة");};body.append(box,save,list);};
