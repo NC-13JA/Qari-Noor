@@ -280,7 +280,7 @@
   const settings = Object.assign({
     mode: "night", bright: 100, contrast: 100, font: 18, zoom: 1, speed: 3,
     goal: { type: "minutes", period: "day", target: 20 },
-    reminder: ""
+    reminder: "", readerFont: "Tahoma", lineHeight: 19, margin: 36
   }, JSON.parse(localStorage.getItem("noorSettings") || "{}"));
   function saveSettings() { localStorage.setItem("noorSettings", JSON.stringify(settings)); }
 
@@ -584,6 +584,8 @@
     if (!meta || !blob) { toast("تعذر فتح الكتاب"); return; }
 
     meta.lastOpened = Date.now();
+    meta.readPageSet = meta.readPageSet || [];
+    meta.notes = meta.notes || []; meta.highlights = meta.highlights || [];
     await saveMeta(meta);
 
     cur = { meta, kind: meta.type, pdf: null, sizes: [], wraps: [] };
@@ -745,6 +747,7 @@
   function savePos() {
     if (!cur || !contentEl().offsetHeight) return;
     cur.meta.ratio = curRatio();
+    if (cur.kind === "pdf") { const p=currentPage(); cur.meta.readPageSet=cur.meta.readPageSet||[]; if(!cur.meta.readPageSet.includes(p)) cur.meta.readPageSet.push(p); cur.meta.readPages=cur.meta.readPageSet.length; }
     // Finished when the reader reaches the end of the content
     const atEnd = viewer.scrollTop + viewer.clientHeight >= viewer.scrollHeight - 40;
     if (atEnd && !cur.meta.finishedAt) {
@@ -1043,7 +1046,7 @@
       return;
     }
     const utterance = new SpeechSynthesisUtterance(speechQueue[speechQueueIndex++]);
-    utterance.lang = selectedSpeechLanguage();
+    utterance.lang = $("speechLang").value === "auto" ? ($("speechLang").dataset.detected || "en") : selectedSpeechLanguage();
     const voice = speechSynthesis.getVoices().find(v => v.name === $("speechVoice").value);
     if (voice) utterance.voice = voice;
     utterance.onend = speakNextChunk;
@@ -1070,6 +1073,8 @@
     }
     const text = (await getSpeechText()).trim();
     if (!text) { toast("لا يوجد نص للقراءة في هذا الموضع"); return; }
+    const autoLang = selectedSpeechLanguage(text);
+    $("speechLang").dataset.detected = autoLang;
     speechQueue = splitSpeech(text);
     speechQueueIndex = 0;
     speaking = true;
@@ -1083,10 +1088,13 @@
     docEl.style.setProperty("--reader-line", (Number($("lineRange")?.value || 19)/10).toFixed(1));
     docEl.style.setProperty("--reader-margin", ($("marginRange")?.value || 36)+"px");
     docEl.style.fontSize=settings.font+"px";
+    if ($("readerFont")) $("readerFont").value=settings.readerFont||"Tahoma";
+    if ($("lineRange")) $("lineRange").value=settings.lineHeight||19;
+    if ($("marginRange")) $("marginRange").value=settings.margin||36;
   }
-  function selectedSpeechLanguage() {
+  function selectedSpeechLanguage(textSample = "") {
     const chosen=$("speechLang").value; if(chosen!=="auto") return chosen;
-    const sample=(cur?.kind==="pdf" ? "" : docEl.innerText.slice(0,1500));
+    const sample=textSample || (cur?.kind==="pdf" ? "" : docEl.innerText.slice(0,1500));
     if(/[\\u0600-\\u06FF]/.test(sample)) return "ar";
     if(/[\\u0400-\\u04FF]/.test(sample)) return "ru";
     if(/[\\u4E00-\\u9FFF]/.test(sample)) return "zh";
