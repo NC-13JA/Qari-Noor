@@ -43,12 +43,14 @@ jobs:
           curl -fsSL https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js -o dist/vendor/pdf.min.js
           curl -fsSL https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js -o dist/vendor/pdf.worker.min.js
           curl -fsSL https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js -o dist/vendor/mammoth.browser.min.js
+          curl -fsSL https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js -o dist/vendor/jszip.min.js
       - name: Package offline-ready web app
         run: |
           cp index.html manifest.webmanifest sw.js README.md dist/
           sed -i 's#https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js#./vendor/pdf.min.js#g' dist/index.html
           sed -i 's#https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js#./vendor/pdf.worker.min.js#g' dist/index.html
           sed -i 's#https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js#./vendor/mammoth.browser.min.js#g' dist/index.html
+          sed -i 's#https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js#./vendor/jszip.min.js#g' dist/index.html
           mkdir -p app/src/main/assets
           cp dist/index.html dist/manifest.webmanifest dist/sw.js dist/README.md app/src/main/assets/
           cp -r dist/vendor app/src/main/assets/vendor
