@@ -148,7 +148,7 @@
 <!-- ===== Library ===== -->
 <div id="libView">
   <div class="top">
-    <h2>📚 مكتبتي</h2>
+    <h2 class="brandTitle"><span class="brandMark" aria-hidden="true">🌙📖</span><span>قارئ نور</span><small>مكتبتك الهادئة</small></h2>
     <div class="row">
       <button id="goalBtn">🎯 الهدف والتذكير</button>
       <label class="btn" for="fileInput">➕ إضافة كتاب</label>
@@ -495,12 +495,13 @@
       renderLibrary();
       toast("تم حفظ هدفك ✅");
     };
-    $("gNotify").onclick = async () => {
-      if (!("Notification" in window)) { $("hint").textContent = "متصفحك لا يدعم الإشعارات"; return; }
-      const p = await Notification.requestPermission();
-      $("hint").textContent = p === "granted"
-        ? "تم تفعيل الإشعارات 🔔 ستصلك تذكيرات أثناء فتح التطبيق"
-        : "لم يتم السماح بالإشعارات، يمكنك تفعيلها من إعدادات المتصفح";
+    $("gNotify").onclick = () => {
+      if (window.NoorAndroid && NoorAndroid.requestNotificationPermission) {
+        $("hint").textContent = "جارٍ طلب إذن إشعارات أندرويد…";
+        NoorAndroid.requestNotificationPermission();
+      } else {
+        $("hint").textContent = "الإشعارات الأصلية متاحة داخل تطبيق قارئ نور فقط.";
+      }
     };
   };
 
