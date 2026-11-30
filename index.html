@@ -996,10 +996,44 @@
 
   // ---------- Read aloud ----------
   let speaking = false;
+  let speechQueue = [];
+  let speechQueueIndex = 0;
+
   function stopSpeech() {
     speechSynthesis.cancel();
     speaking = false;
+    speechQueue = [];
+    speechQueueIndex = 0;
     $("ttsBtn").textContent = "🔊 استماع";
+  }
+
+  function splitSpeech(text, maxLength = 3500) {
+    const chunks = [];
+    let current = "";
+    for (const word of text.split(/\s+/)) {
+      const next = current ? current + " " + word : word;
+      if (next.length > maxLength && current) {
+        chunks.push(current);
+        current = word;
+      } else {
+        current = next;
+      }
+    }
+    if (current) chunks.push(current);
+    return chunks;
+  }
+
+  function speakNextChunk() {
+    if (!speaking) return;
+    if (speechQueueIndex >= speechQueue.length) {
+      stopSpeech();
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(speechQueue[speechQueueIndex++]);
+    utterance.lang = "ar";
+    utterance.onend = speakNextChunk;
+    utterance.onerror = stopSpeech;
+    speechSynthesis.speak(utterance);
   }
   async function getSpeechText() {
     if (cur.kind === "pdf") {
@@ -1014,15 +1048,18 @@
   $("ttsBtn").onclick = async () => {
     if (!cur) return;
     if (speaking) { stopSpeech(); return; }
+    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+      toast("القراءة الصوتية غير مدعومة في هذا المتصفح");
+      return;
+    }
     const text = (await getSpeechText()).trim();
     if (!text) { toast("لا يوجد نص للقراءة في هذا الموضع"); return; }
-    const u = new SpeechSynthesisUtterance(text.slice(0, 4000));
-    u.lang = "ar";
-    u.onend = u.onerror = stopSpeech;
+    speechQueue = splitSpeech(text);
+    speechQueueIndex = 0;
     speaking = true;
     $("ttsBtn").textContent = "⏹ إيقاف";
     closeSheet();
-    speechSynthesis.speak(u);
+    speakNextChunk();
   };
 
   // ---------- Misc ----------
