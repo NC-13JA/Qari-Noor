@@ -1,0 +1,42 @@
+name: Build Qari Noor
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate-and-package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate HTML and JavaScript
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("index.html").read_text(encoding="utf-8")
+          assert html.lower().startswith("<!doctype html>")
+          assert html.rstrip().endswith("</html>")
+          assert 'id="gRemind"' in html and 'id="gNotify"' in html
+          scripts = re.findall(r"<script(?:\\s[^>]*)?>([\\s\\S]*?)</script>", html, re.I)
+          inline = [s for s in scripts if s.strip()]
+          assert inline, "No inline JavaScript found"
+          Path("/tmp/qari-noor-inline.js").write_text("\\n;\\n".join(inline), encoding="utf-8")
+          print(f"HTML OK; checked {len(inline)} inline script block(s)")
+          PY
+          node --check /tmp/qari-noor-inline.js
+      - name: Package web app
+        run: |
+          mkdir -p dist
+          cp index.html manifest.webmanifest sw.js README.md dist/
+          cd dist
+          zip -r ../qari-noor-web.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qari-noor-web
+          path: qari-noor-web.zip
+          if-no-files-found: error
