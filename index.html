@@ -215,7 +215,6 @@
     <input type="number" id="gotoInput" min="1" placeholder="صفحة">
     <button id="gotoBtn">اذهب</button>
     <button id="searchBtn">🔎 بحث</button>
-    <button id="tocBtn">📑 الفهرس</button>
   </div>
   <div class="row">
     <button id="bmBtn">🔖 إشارة</button>
@@ -566,7 +565,7 @@
     meta.lastOpened = Date.now();
     await saveMeta(meta);
 
-    cur = { meta, kind: meta.type, pdf: null, sizes: [], wraps: [], toc: [] };
+    cur = { meta, kind: meta.type, pdf: null, sizes: [], wraps: [] };
     lastActive = Date.now();
     $("libView").hidden = true;
     $("readView").hidden = false;
@@ -620,32 +619,6 @@
     docEl.hidden = true;
     pagesEl.hidden = false;
     build(ratio);
-    cur.toc = await loadPdfToc();
-  }
-
-  async function loadPdfToc() {
-    const outline = await cur.pdf.getOutline();
-    if (!outline) return [];
-    const items = [];
-    async function walk(list, depth) {
-      for (const it of list) {
-        let idx = null;
-        try { idx = await resolveDest(it.dest); } catch (_) {}
-        items.push({ title: it.title, depth, idx });
-        if (it.items && it.items.length) await walk(it.items, depth + 1);
-      }
-    }
-    await walk(outline, 0);
-    return items.filter(i => i.idx !== null);
-  }
-
-  async function resolveDest(dest) {
-    if (!dest) return null;
-    if (typeof dest === "string") dest = await cur.pdf.getDestination(dest);
-    if (!dest) return null;
-    const ref = dest[0];
-    if (typeof ref === "object") return await cur.pdf.getPageIndex(ref);
-    return typeof ref === "number" ? ref : null;
   }
 
   function build(keepRatio = null) {
@@ -718,15 +691,6 @@
     docEl.hidden = false;
     docEl.innerHTML = result.value;
     docEl.style.fontSize = settings.font + "px";
-    cur.toc = [];
-    docEl.querySelectorAll("h1, h2, h3").forEach((h, i) => {
-      h.id = "h" + i;
-      cur.toc.push({
-        title: h.textContent.trim(),
-        depth: h.tagName === "H1" ? 0 : h.tagName === "H2" ? 1 : 2,
-        id: "h" + i
-      });
-    });
     applyStyle();
     viewer.scrollTop = ratio * docEl.offsetHeight;
   }
@@ -816,19 +780,6 @@
   function closePanel() { $("panel").hidden = true; }
   $("panelClose").onclick = closePanel;
   $("panel").addEventListener("click", e => { if (e.target.id === "panel") closePanel(); });
-
-  // ---------- Table of contents ----------
-  $("tocBtn").onclick = () => {
-    closeSheet();
-    const body = openPanel("📑 الفهرس");
-    if (!cur.toc.length) { body.innerHTML = '<p class="empty">لا يحتوي هذا الكتاب على فهرس</p>'; return; }
-    cur.toc.forEach(it => {
-      const b = mkBtn("item", it.title || "(بدون عنوان)");
-      b.style.paddingRight = (8 + it.depth * 18) + "px";
-      b.onclick = () => { closePanel(); jumpTo(it); };
-      body.appendChild(b);
-    });
-  };
 
   // ---------- Search ----------
   async function searchPdf(q) {
