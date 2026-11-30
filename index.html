@@ -6,6 +6,7 @@
 <title>قارئ الكتب الليلي</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <style>
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
@@ -98,6 +99,11 @@
     padding: 40px 36px; line-height: 1.9; font-size: 18px; direction: rtl; box-shadow: 0 0 10px #000;
   }
   #doc img { max-width: 100%; height: auto; }
+  #doc { font-family:var(--reader-font,Tahoma,sans-serif); line-height:var(--reader-line,1.9); padding:var(--reader-margin,36px); }
+  #doc mark.reader-highlight { background:#ffe58a;color:#241b00;border-radius:3px;padding:0 2px; }
+  .note-card,.reader-stat { background:#202838;border:1px solid #39465b;border-radius:10px;padding:10px;margin:8px 0; }
+  .reader-stats { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px; }
+  .reader-stat { text-align:center;margin:0; }.reader-stat strong{display:block;font-size:22px;color:#f5d58c;}
   #doc table { border-collapse: collapse; max-width: 100%; }
   #doc td, #doc th { border: 1px solid #999; padding: 4px 8px; }
   .flash { background: #ff0 !important; color: #000 !important; }
@@ -160,7 +166,7 @@
     <div class="row">
       <button id="goalBtn">🎯 الهدف والتذكير</button>
       <label class="btn" for="fileInput">➕ إضافة كتاب</label>
-      <input type="file" id="fileInput" accept=".pdf,.docx">
+      <input type="file" id="fileInput" accept=".pdf,.docx,.epub,.txt">
     </div>
   </div>
 
@@ -215,12 +221,15 @@
     <input type="number" id="gotoInput" min="1" placeholder="صفحة">
     <button id="gotoBtn">اذهب</button>
     <button id="searchBtn">🔎 بحث</button>
+    <button id="notesBtn">📝 ملاحظات</button>
+    <button id="statsBtn">📊 الإحصائيات</button>
   </div>
   <div class="row">
     <button id="bmBtn">🔖 إشارة</button>
     <button id="bmListBtn">📌 الإشارات</button>
     <button id="modeBtn">🌙 ليلي</button>
     <button id="ttsBtn">🔊 استماع</button>
+    <button id="highlightBtn">🖍 تظليل</button>
   </div>
   <div class="row">
     <span>سطوع</span><input type="range" id="brightRange" min="40" max="100">
@@ -232,6 +241,16 @@
     <button id="fontOut">A−</button>
     <button id="fontIn">A+</button>
   </div>
+  <div class="row">
+    <label>الخط <select id="readerFont"><option value="Tahoma">Tahoma</option><option value="Arial">Arial</option><option value="Georgia">Georgia</option><option value="serif">Serif</option><option value="sans-serif">Sans</option></select></label>
+    <label>تباعد <input type="range" id="lineRange" min="13" max="25" value="19"></label>
+    <label>الهامش <input type="range" id="marginRange" min="12" max="64" value="36"></label>
+  </div>
+  <div class="row">
+    <label>لغة الصوت <select id="speechLang"><option value="auto">تلقائي</option><option value="ar">العربية</option><option value="en">English</option><option value="fr">Français</option><option value="es">Español</option><option value="de">Deutsch</option><option value="tr">Türkçe</option><option value="ru">Русский</option><option value="zh">中文</option><option value="ja">日本語</option></select></label>
+    <label>الصوت <select id="speechVoice"><option value="">افتراضي الجهاز</option></select></label>
+  </div>
+  <div class="row"><button id="backupBtn">💾 تصدير نسخة احتياطية</button><button id="restoreBtn">📥 استيراد نسخة</button><input type="file" id="backupInput" accept=".noorbackup,.json"></div>
   <div class="row">
     <span>سرعة التمرير</span><input type="range" id="speedRange" min="1" max="10">
     <button id="autoBtn">▶ تمرير تلقائي</button>
@@ -438,7 +457,7 @@
         '<div class="acts"><button class="openB">📖 فتح</button><button class="delB" title="حذف">🗑</button></div>';
       card.querySelector(".name").textContent = m.name;
       const metaEl = card.querySelector(".meta");
-      metaEl.textContent = (m.type === "docx" ? "Word" : "PDF") + " • " + formatSize(m.size) + " • " + p + "٪";
+      metaEl.textContent = ({docx:"Word",pdf:"PDF",epub:"EPUB",txt:"TXT"}[m.type] || m.type) + " • " + formatSize(m.size) + " • " + p + "٪";
       if (m.finishedAt) { const s = document.createElement("span"); s.className = "done"; s.textContent = " • ✅ مكتمل"; metaEl.appendChild(s); }
       card.querySelector(".bar > div").style.width = p + "%";
       card.querySelector(".openB").onclick = () => openBook(m.id);
@@ -462,11 +481,13 @@
     e.target.value = "";
     if (!f) return;
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-    const type = /\.docx$/i.test(f.name) ? "docx" : "pdf";
+    const ext = (f.name.split(".").pop() || "").toLowerCase();
+    const type = ({pdf:"pdf",docx:"docx",epub:"epub",txt:"txt"})[ext];
+    if (!type) { toast("صيغة الملف غير مدعومة"); return; }
     await putFile(id, f);
     await saveMeta({
-      id, name: f.name.replace(/\.(pdf|docx)$/i, ""), type, size: f.size,
-      added: Date.now(), lastOpened: Date.now(), ratio: 0, bookmarks: []
+      id, name: f.name.replace(/\.(pdf|docx|epub|txt)$/i, ""), type, size: f.size,
+      added: Date.now(), lastOpened: Date.now(), ratio: 0, bookmarks: [], notes: [], highlights: [], readPages: 0
     });
     openBook(id);
   });
@@ -585,7 +606,9 @@
     initSliders();
 
     if (isPdf) await openPdf(blob, meta.ratio);
-    else await openDocx(blob, meta.ratio);
+    else if (cur.kind === "docx") await openDocx(blob, meta.ratio);
+    else if (cur.kind === "txt") await openTxt(blob, meta.ratio);
+    else if (cur.kind === "epub") await openEpub(blob, meta.ratio);
 
     setBarH();
     updateIndicator();
@@ -695,6 +718,28 @@
     viewer.scrollTop = ratio * docEl.offsetHeight;
   }
 
+  async function openTxt(blob, ratio) {
+    cur.kind = "txt"; docEl.hidden = false; pagesEl.hidden = true;
+    docEl.style.whiteSpace = "pre-wrap"; docEl.textContent = await blob.text();
+    applyReaderLayout(); viewer.scrollTop = ratio * docEl.offsetHeight;
+  }
+  async function openEpub(blob, ratio) {
+    if (!window.JSZip) { toast("قارئ EPUB غير جاهز"); return; }
+    const zip = await JSZip.loadAsync(blob);
+    const cf = zip.file("META-INF/container.xml"); if (!cf) throw new Error("ملف EPUB غير صالح");
+    const cx = new DOMParser().parseFromString(await cf.async("text"),"application/xml");
+    const opfPath = cx.getElementsByTagName("rootfile")[0]?.getAttribute("full-path");
+    if (!opfPath) throw new Error("تعذر قراءة فهرس EPUB");
+    const dir = opfPath.includes("/") ? opfPath.slice(0,opfPath.lastIndexOf("/")+1) : "";
+    const opf = new DOMParser().parseFromString(await zip.file(opfPath).async("text"),"application/xml");
+    const manifest = {}; [...opf.getElementsByTagName("item")].forEach(x=>manifest[x.getAttribute("id")]=x.getAttribute("href"));
+    const spine = [...opf.getElementsByTagName("itemref")].map(x=>manifest[x.getAttribute("idref")]).filter(Boolean);
+    const chapters=[];
+    for (const href of spine) { const path=(dir+href).replace(/\\/g,"/"); const file=zip.file(path); if(!file) continue; const html= new DOMParser().parseFromString(await file.async("text"),"text/html"); if(html.body) chapters.push(html.body.innerHTML); }
+    cur.kind="epub"; docEl.hidden=false; pagesEl.hidden=true; docEl.style.whiteSpace="normal"; docEl.innerHTML=chapters.join("<hr>");
+    applyReaderLayout(); viewer.scrollTop=ratio*docEl.offsetHeight;
+  }
+
   // ---------- Position, progress, finishing ----------
   function savePos() {
     if (!cur || !contentEl().offsetHeight) return;
@@ -711,7 +756,7 @@
 
   function updateIndicator() {
     if (!cur) return;
-    if (cur.kind === "docx") { $("pageInfo").textContent = Math.round(curRatio() * 100) + "٪"; return; }
+    if (["docx","txt","epub"].includes(cur.kind)) { $("pageInfo").textContent = Math.round(curRatio() * 100) + "٪"; return; }
     if (!cur.pdf) return;
     $("pageInfo").textContent = "صفحة " + currentPage() + " من " + cur.pdf.numPages;
   }
@@ -997,7 +1042,9 @@
       return;
     }
     const utterance = new SpeechSynthesisUtterance(speechQueue[speechQueueIndex++]);
-    utterance.lang = "ar";
+    utterance.lang = selectedSpeechLanguage();
+    const voice = speechSynthesis.getVoices().find(v => v.name === $("speechVoice").value);
+    if (voice) utterance.voice = voice;
     utterance.onend = speakNextChunk;
     utterance.onerror = stopSpeech;
     speechSynthesis.speak(utterance);
@@ -1008,7 +1055,8 @@
       const tc = await p.getTextContent();
       return tc.items.map(i => i.str).join(" ");
     }
-    const els = [...docEl.querySelectorAll("p, h1, h2, h3, li")];
+    if (cur.kind === "txt") return docEl.innerText;
+    const els = [...docEl.querySelectorAll("p, h1, h2, h3, li, div")];
     const i = els.findIndex(e => topOf(e) >= viewer.scrollTop - 10);
     return (i < 0 ? [] : els.slice(i)).map(e => e.textContent).join(" ");
   }
@@ -1028,6 +1076,32 @@
     closeSheet();
     speakNextChunk();
   };
+
+  function applyReaderLayout() {
+    docEl.style.setProperty("--reader-font", $("readerFont")?.value || "Tahoma");
+    docEl.style.setProperty("--reader-line", (Number($("lineRange")?.value || 19)/10).toFixed(1));
+    docEl.style.setProperty("--reader-margin", ($("marginRange")?.value || 36)+"px");
+    docEl.style.fontSize=settings.font+"px";
+  }
+  function selectedSpeechLanguage() {
+    const chosen=$("speechLang").value; if(chosen!=="auto") return chosen;
+    const sample=(cur?.kind==="pdf" ? "" : docEl.innerText.slice(0,1500));
+    if(/[\\u0600-\\u06FF]/.test(sample)) return "ar";
+    if(/[\\u0400-\\u04FF]/.test(sample)) return "ru";
+    if(/[\\u4E00-\\u9FFF]/.test(sample)) return "zh";
+    if(/[\\u3040-\\u30FF]/.test(sample)) return "ja";
+    if(/[àâçéèêëîïôùûüÿœ]/i.test(sample)) return "fr";
+    return "en";
+  }
+  function refreshVoices(){ const sel=$("speechVoice"), old=sel.value; sel.innerHTML="<option value=\"\">افتراضي الجهاز</option>"; speechSynthesis.getVoices().forEach(v=>{const o=document.createElement("option");o.value=v.name;o.textContent=v.name+" ("+v.lang+")";sel.appendChild(o);}); if([...sel.options].some(o=>o.value===old))sel.value=old; }
+  speechSynthesis?.addEventListener?.("voiceschanged",refreshVoices); refreshVoices();
+  ["readerFont","lineRange","marginRange"].forEach(id=>$(id).addEventListener("input",()=>{applyReaderLayout();settings.readerFont=$("readerFont").value;settings.lineHeight=$("lineRange").value;settings.margin=$("marginRange").value;saveSettings();}));
+  $("highlightBtn").onclick=()=>{const sel=getSelection();if(!sel||sel.isCollapsed||!docEl.contains(sel.anchorNode)){toast("حدد نصاً داخل الكتاب أولاً");return;}const quote=sel.toString().trim();if(!quote)return;const mark=document.createElement("mark");mark.className="reader-highlight";try{sel.getRangeAt(0).surroundContents(mark);cur.meta.highlights=cur.meta.highlights||[];cur.meta.highlights.push({quote,ratio:curRatio(),created:Date.now()});saveMeta(cur.meta);toast("تم تظليل النص");}catch(e){toast("حدد جزءاً من فقرة واحدة");}closeSheet();};
+  $("notesBtn").onclick=()=>{closeSheet();const body=openPanel("📝 ملاحظات الكتاب");const box=document.createElement("textarea");box.placeholder="اكتب ملاحظتك أو حدد نصاً ثم أضف ملاحظة";box.style.cssText="width:100%;min-height:90px;background:#222;color:#eee;border:1px solid #555;border-radius:8px;padding:10px";const save=mkBtn("","حفظ الملاحظة");const list=document.createElement("div");(cur.meta.notes||[]).forEach((n,i)=>{const d=document.createElement("div");d.className="note-card";d.textContent=n.text;const small=document.createElement("small");small.textContent=new Date(n.created).toLocaleString();d.prepend(small);list.appendChild(d);});save.onclick=async()=>{const text=box.value.trim();if(!text)return;cur.meta.notes=cur.meta.notes||[];cur.meta.notes.push({text,ratio:curRatio(),created:Date.now()});await saveMeta(cur.meta);box.value="";toast("حُفظت الملاحظة");};body.append(box,save,list);};
+  $("statsBtn").onclick=()=>{closeSheet();const body=openPanel("📊 إحصائيات القراءة");const a=getActivity();const mins=Object.values(a).reduce((n,x)=>n+(x.min||0),0);const completed=(window.__books||[]).filter(x=>x.finishedAt).length;const pages=(window.__books||[]).reduce((n,x)=>n+(x.readPages||0),0);body.innerHTML=`<div class="reader-stats"><div class="reader-stat"><strong>${mins}</strong>دقيقة قراءة</div><div class="reader-stat"><strong>${completed}</strong>كتاب مكتمل</div><div class="reader-stat"><strong>${pages}</strong>صفحة مقروءة</div><div class="reader-stat"><strong>${Object.keys(a).length}</strong>يوم نشاط</div></div>`;const hist=document.createElement("div");hist.className="note-card";hist.textContent="سجل الإنجاز: "+Object.keys(a).sort().reverse().slice(0,30).map(k=>k+" ("+(a[k].min||0)+" د)").join(" • ");body.appendChild(hist);};
+  $("backupBtn").onclick=async()=>{const metas=await allMeta(), files=[];for(const m of metas){const blob=await getFile(m.id);files.push({id:m.id,type:blob.type||"",data:await blob.arrayBuffer().then(b=>{let x="";new Uint8Array(b).forEach(v=>x+=String.fromCharCode(v));return btoa(x);})});}const payload={format:"qari-noor-backup",version:1,created:new Date().toISOString(),settings,metas,files};const blob=new Blob([JSON.stringify(payload)],{type:"application/json"});const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="qari-noor-backup.noorbackup";a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);};
+  $("restoreBtn").onclick=()=>$("backupInput").click();
+  $("backupInput").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;try{const data=JSON.parse(await f.text());if(data.format!=="qari-noor-backup"||!Array.isArray(data.metas)||!Array.isArray(data.files))throw Error("ملف النسخة غير صالح");for(const m of data.metas){await saveMeta(m);}for(const x of data.files){const raw=atob(x.data),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);await putFile(x.id,new Blob([bytes],{type:x.type}));}if(data.settings){Object.assign(settings,data.settings);saveSettings();}await renderLibrary();toast("تم استيراد النسخة الاحتياطية");}catch(err){toast("تعذر استيراد النسخة: "+err.message);}};
 
   // ---------- Misc ----------
   $("backBtn").onclick = showLibrary;
