@@ -17,6 +17,8 @@ import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.webkit.WebViewClient;
 
 
@@ -27,6 +29,8 @@ import java.util.Locale;
 
 public class MainActivity extends Activity {
     private WebView webView;
+    private TextToSpeech nativeTts;
+    private volatile boolean nativeTtsReady = false;
     private ValueCallback<Uri[]> fileCallback;
     private static final int PICK_DOCUMENT = 4102;
     private static final int NOTIFICATION_REQUEST = 4103;
@@ -37,6 +41,18 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         createChannel();
+        nativeTts = new TextToSpeech(this, status -> {
+            nativeTtsReady = status == TextToSpeech.SUCCESS;
+            if (nativeTtsReady) nativeTts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override public void onStart(String id) { }
+                @Override public void onDone(String id) {
+                    runOnUiThread(() -> { if (webView != null) webView.evaluateJavascript("window.__noorNativeSpeechNext && window.__noorNativeSpeechNext()", null); });
+                }
+                @Override public void onError(String id) {
+                    runOnUiThread(() -> { if (webView != null) webView.evaluateJavascript("window.__noorNativeSpeechError && window.__noorNativeSpeechError()", null); });
+                }
+            });
+        });
         webView = new WebView(this);
         setContentView(webView);
         WebSettings settings = webView.getSettings();
@@ -100,6 +116,25 @@ public class MainActivity extends Activity {
             PendingIntent pi = reminderPendingIntent(thisActivity(), PendingIntent.FLAG_NO_CREATE);
             if (pi != null) ((AlarmManager)getSystemService(ALARM_SERVICE)).cancel(pi);
         }
+        @JavascriptInterface public boolean speakText(String text, String language, float rate) {
+            if (!nativeTtsReady || text == null || text.trim().isEmpty()) return false;
+            final String lang = (language == null || language.isEmpty()) ? "ar" : language;
+            runOnUiThread(() -> {
+                try {
+                    int result = nativeTts.setLanguage(Locale.forLanguageTag(lang));
+                    if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        if (webView != null) webView.evaluateJavascript("window.__noorNativeSpeechError && window.__noorNativeSpeechError()", null);
+                        return;
+                    }
+                    nativeTts.setSpeechRate(Math.max(0.6f, Math.min(1.8f, rate)));
+                    nativeTts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "noor-" + System.nanoTime());
+                } catch (Exception ignored) {
+                    if (webView != null) webView.evaluateJavascript("window.__noorNativeSpeechError && window.__noorNativeSpeechError()", null);
+                }
+            });
+            return true;
+        }
+        @JavascriptInterface public void stopSpeech() { runOnUiThread(() -> { if (nativeTts != null) nativeTts.stop(); }); }
         @JavascriptInterface public void markReadToday() {
             String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
             getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("last_read_date", today).apply();
@@ -163,6 +198,7 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() {
         if (fileCallback != null) fileCallback.onReceiveValue(null);
         if (webView != null) { webView.stopLoading(); webView.destroy(); }
+        if (nativeTts != null) { nativeTts.stop(); nativeTts.shutdown(); nativeTts = null; }
         super.onDestroy();
     }
 }
