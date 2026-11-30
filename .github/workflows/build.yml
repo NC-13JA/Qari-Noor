@@ -42,10 +42,30 @@ jobs:
           sed -i 's#https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js#./vendor/pdf.min.js#g' dist/index.html
           sed -i 's#https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js#./vendor/pdf.worker.min.js#g' dist/index.html
           sed -i 's#https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js#./vendor/mammoth.browser.min.js#g' dist/index.html
+          mkdir -p app/src/main/assets
+          cp dist/index.html dist/manifest.webmanifest dist/sw.js dist/README.md app/src/main/assets/
+          cp -r dist/vendor app/src/main/assets/vendor
           cd dist
           zip -r ../qari-noor-web.zip .
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build Android APK
+        run: |
+          gradle --no-daemon assembleDebug
+          mkdir -p dist/android
+          cp app/build/outputs/apk/debug/app-debug.apk dist/android/qari-noor-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           name: qari-noor-web
           path: qari-noor-web.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qari-noor-android-apk
+          path: dist/android/qari-noor-debug.apk
           if-no-files-found: error
