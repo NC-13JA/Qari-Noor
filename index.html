@@ -123,11 +123,27 @@
     background: #1c1c1c; border-top: 1px solid #333; border-radius: 16px 16px 0 0;
     padding: 10px 12px 18px; transform: translateY(105%); transition: transform .25s;
   }
-  #sheet.open { transform: none; }
-  .grip { width: 44px; height: 5px; background: #555; border-radius: 3px; margin: 0 auto 10px; }
-  #sheet .row { margin-bottom: 8px; }
-  #sheet span { font-size: 13px; color: #bbb; }
-  #gotoInput { width: 80px; }
+  #sheet.open { transform:none; }
+  #sheet { max-height:min(82dvh,760px); overflow-y:auto; overscroll-behavior:contain; padding:10px 14px calc(18px + env(safe-area-inset-bottom)); }
+  .grip { width:44px;height:5px;background:#667085;border-radius:8px;margin:0 auto 12px; }
+  .tool-section { padding:10px 0;border-bottom:1px solid #343d4e; }
+  .tool-section:last-child { border-bottom:0; }
+  .tool-section-title { display:block;color:#f2d69a;font-weight:700;font-size:14px;margin:0 0 9px; }
+  details.tool-section > summary { cursor:pointer;list-style:none; }
+  details.tool-section > summary::-webkit-details-marker { display:none; }
+  details.tool-section > summary:after { content:"＋";float:left;color:#9da9bd; }
+  details.tool-section[open] > summary:after { content:"−"; }
+  .tool-grid { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px; }
+  .tool-grid button { min-width:0;white-space:normal;min-height:44px;line-height:1.35;padding:9px 7px;font-size:13px; }
+  .goto-control { display:flex;align-items:center;gap:6px;min-width:0;color:#cbd3df;font-size:12px; }
+  .goto-control input { width:78px;min-width:0; }
+  .tool-control { display:grid;grid-template-columns:minmax(95px,auto) minmax(90px,1fr);align-items:center;gap:12px;margin:10px 0;color:#cbd3df;font-size:13px; }
+  .tool-control select,.tool-control input { width:100%;min-width:0; }
+  .tool-control input[type=range] { accent-color:#d6b36c; }
+  .tool-primary { width:100%;min-height:46px;margin-top:7px;background:linear-gradient(145deg,#425a7a,#29384f); }
+  .tool-help { color:#aab4c4;font-size:12px;line-height:1.6;margin:8px 2px 0; }
+  #sheet button:focus-visible,#sheet input:focus-visible,#sheet select:focus-visible { outline:2px solid #e2bd70;outline-offset:2px; }
+  @media(max-width:360px){.tool-control{grid-template-columns:1fr;gap:5px}.tool-grid button{font-size:12px}}
 
   /* ---------- Panels & toast ---------- */
   #panel { position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 8; display: flex; align-items: center; justify-content: center; padding: 10px; }
@@ -250,46 +266,30 @@
 
 <!-- Tools sheet opened by the floating button -->
 <div id="sheetBg" hidden></div>
-<div id="sheet">
-  <div class="grip"></div>
-  <div class="row">
-    <input type="number" id="gotoInput" min="1" placeholder="صفحة">
-    <button id="gotoBtn">اذهب</button>
-    <button id="searchBtn">🔎 بحث</button>
-    <button id="notesBtn">📝 ملاحظات</button>
-    <button id="statsBtn">📊 الإحصائيات</button>
-  </div>
-  <div class="row">
-    <button id="bmBtn">🔖 إشارة</button>
-    <button id="bmListBtn">📌 الإشارات</button>
-    <button id="modeBtn">🌙 ليلي</button>
-    <button id="ttsBtn">🔊 استماع</button>
-    <button id="highlightBtn">🖍 تظليل</button>
-  </div>
-  <div class="row">
-    <span>سطوع</span><input type="range" id="brightRange" min="40" max="100">
-    <span>تباين</span><input type="range" id="contrastRange" min="80" max="130">
-  </div>
-  <div class="row">
-    <button id="zoomOut">🔍−</button>
-    <button id="zoomIn">🔍+</button>
-    <button id="fontOut">A−</button>
-    <button id="fontIn">A+</button>
-  </div>
-  <div class="row">
-    <label>الخط <select id="readerFont"><option value="Tahoma">Tahoma</option><option value="Arial">Arial</option><option value="Georgia">Georgia</option><option value="serif">Serif</option><option value="sans-serif">Sans</option></select></label>
-    <label>تباعد <input type="range" id="lineRange" min="13" max="25" value="19"></label>
-    <label>الهامش <input type="range" id="marginRange" min="12" max="64" value="36"></label>
-  </div>
-  <div class="row">
-    <label>لغة الصوت <select id="speechLang"><option value="auto">تلقائي</option><option value="ar">العربية</option><option value="en">English</option><option value="fr">Français</option><option value="es">Español</option><option value="de">Deutsch</option><option value="tr">Türkçe</option><option value="ru">Русский</option><option value="zh">中文</option><option value="ja">日本語</option></select></label>
-    <label>الصوت <select id="speechVoice"><option value="">افتراضي الجهاز</option></select></label>
-  </div>
-  <div class="row"><button id="backupBtn">💾 تصدير نسخة احتياطية</button><button id="restoreBtn">📥 استيراد نسخة</button><input type="file" id="backupInput" accept=".noorbackup,.json"></div>
-  <div class="row">
-    <span>سرعة التمرير</span><input type="range" id="speedRange" min="1" max="10">
-    <button id="autoBtn">▶ تمرير تلقائي</button>
-  </div>
+<div id="sheet" aria-label="أدوات القراءة">
+  <div class="grip" aria-hidden="true"></div>
+  <section class="tool-section"><div class="tool-section-title">📍 التنقل والبحث</div><div class="tool-grid">
+    <label class="goto-control"><span>رقم الصفحة</span><input type="number" id="gotoInput" min="1" inputmode="numeric" placeholder="12"></label>
+    <button id="gotoBtn">اذهب للصفحة</button><button id="searchBtn">🔎 بحث داخل الكتاب</button><button id="bmListBtn">📌 الإشارات المرجعية</button>
+  </div></section>
+  <section class="tool-section"><div class="tool-section-title">🖍 أدوات النص</div><div class="tool-grid">
+    <button id="notesBtn">📝 ملاحظاتي</button><button id="highlightBtn">🖍 تظليل النص</button><button id="bmBtn">🔖 حفظ الموضع</button><button id="statsBtn">📊 إحصائياتي</button>
+  </div></section>
+  <details class="tool-section" open><summary class="tool-section-title">🎨 مظهر القراءة</summary>
+    <div class="tool-grid"><button id="modeBtn">🌙 ليلي</button><button id="fontOut">A− تصغير الخط</button><button id="fontIn">A+ تكبير الخط</button><button id="zoomOut">− تصغير الصفحة</button><button id="zoomIn">+ تكبير الصفحة</button></div>
+    <div class="tool-control"><label for="readerFont">نوع الخط</label><select id="readerFont"><option value="Tahoma">Tahoma</option><option value="Arial">Arial</option><option value="Georgia">Georgia</option><option value="serif">Serif</option><option value="sans-serif">Sans</option></select></div>
+    <div class="tool-control"><label for="lineRange">تباعد الأسطر</label><input type="range" id="lineRange" min="13" max="25" value="19"></div>
+    <div class="tool-control"><label for="marginRange">هوامش الصفحة</label><input type="range" id="marginRange" min="12" max="64" value="36"></div>
+    <div class="tool-control"><label for="brightRange">سطوع الصفحة</label><input type="range" id="brightRange" min="40" max="100"></div>
+    <div class="tool-control"><label for="contrastRange">تباين الصفحة</label><input type="range" id="contrastRange" min="80" max="130"></div>
+  </details>
+  <details class="tool-section"><summary class="tool-section-title">🔊 القراءة الصوتية</summary>
+    <div class="tool-control"><label for="speechLang">لغة القراءة</label><select id="speechLang"><option value="auto">تلقائي</option><option value="ar">العربية</option><option value="en">English</option><option value="fr">Français</option><option value="es">Español</option><option value="de">Deutsch</option><option value="tr">Türkçe</option><option value="ru">Русский</option><option value="zh">中文</option><option value="ja">日本語</option></select></div>
+    <div class="tool-control"><label for="speechVoice">الصوت المتاح</label><select id="speechVoice"><option value="">افتراضي الجهاز</option></select></div>
+    <button id="ttsBtn" class="tool-primary">▶ استمع إلى الصفحة</button><p class="tool-help">توفر الصوت العربي مرتبط بمحرك النطق وبياناته المثبتة في الهاتف.</p>
+  </details>
+  <details class="tool-section"><summary class="tool-section-title">💾 النسخ الاحتياطي</summary><div class="tool-grid"><button id="backupBtn">💾 تصدير نسخة</button><button id="restoreBtn">📥 استعادة نسخة</button><input type="file" id="backupInput" accept=".noorbackup,.json"></div></details>
+  <section class="tool-section"><div class="tool-section-title">↕️ التمرير التلقائي</div><div class="tool-control"><label for="speedRange">سرعة التمرير</label><input type="range" id="speedRange" min="1" max="10"></div><button id="autoBtn" class="tool-primary">▶ بدء التمرير التلقائي</button></section>
 </div>
 
 <!-- Generic panel (TOC, search, bookmarks, goals) -->
@@ -1084,7 +1084,8 @@
   let speechQueueIndex = 0;
 
   function stopSpeech() {
-    speechSynthesis.cancel();
+    try { if(window.NoorAndroid && NoorAndroid.stopSpeech) NoorAndroid.stopSpeech(); } catch(e) {}
+    if(window.speechSynthesis) window.speechSynthesis.cancel();
     speaking = false;
     speechQueue = [];
     speechQueueIndex = 0;
@@ -1135,19 +1136,23 @@
   $("ttsBtn").onclick = async () => {
     if (!cur) return;
     if (speaking) { stopSpeech(); return; }
-    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
-      toast("القراءة الصوتية غير مدعومة في هذا المتصفح");
+    const text=(await getSpeechText()).trim();
+    if(!text){toast("لا يوجد نص قابل للقراءة في هذا الموضع");return;}
+    const lang=selectedSpeechLanguage(text);
+    $("speechLang").dataset.detected=lang;
+    speechQueue=splitSpeech(text);speechQueueIndex=0;speaking=true;
+    $("ttsBtn").textContent="⏹ إيقاف القراءة";closeSheet();
+    if(window.NoorAndroid && typeof NoorAndroid.speakText==="function"){
+      const ok=NoorAndroid.speakText(speechQueue[0],lang,1.0);
+      if(!ok){speaking=false;speechQueue=[];$("ttsBtn").textContent="▶ استمع إلى الصفحة";toast("محرك النطق غير جاهز أو بيانات اللغة غير مثبتة");return;}
+      speechQueueIndex=1;
+      window.__noorNativeSpeechNext=()=>{if(!speaking)return;if(speechQueueIndex>=speechQueue.length){stopSpeech();return;}NoorAndroid.speakText(speechQueue[speechQueueIndex++],lang,1.0);};
       return;
     }
-    const text = (await getSpeechText()).trim();
-    if (!text) { toast("لا يوجد نص للقراءة في هذا الموضع"); return; }
-    const autoLang = selectedSpeechLanguage(text);
-    $("speechLang").dataset.detected = autoLang;
-    speechQueue = splitSpeech(text);
-    speechQueueIndex = 0;
-    speaking = true;
-    $("ttsBtn").textContent = "⏹ إيقاف";
-    closeSheet();
+    if(!("speechSynthesis" in window)||typeof SpeechSynthesisUtterance==="undefined"){
+      speaking=false;speechQueue=[];$("ttsBtn").textContent="▶ استمع إلى الصفحة";
+      toast("محرك القراءة الصوتية غير متاح في هذا المتصفح");return;
+    }
     speakNextChunk();
   };
 
@@ -1172,6 +1177,7 @@
   }
   function refreshVoices(){ const sel=$("speechVoice"), old=sel.value; sel.innerHTML="<option value=\"\">افتراضي الجهاز</option>"; speechSynthesis.getVoices().forEach(v=>{const o=document.createElement("option");o.value=v.name;o.textContent=v.name+" ("+v.lang+")";sel.appendChild(o);}); if([...sel.options].some(o=>o.value===old))sel.value=old; }
   window.speechSynthesis?.addEventListener?.("voiceschanged",refreshVoices); if(window.speechSynthesis) refreshVoices();
+  window.__noorNativeSpeechError=()=>{speaking=false;speechQueue=[];speechQueueIndex=0;$("ttsBtn").textContent="▶ استمع إلى الصفحة";toast("تعذر تشغيل الصوت. تحقق من تثبيت بيانات النطق للغة المختارة.");};
   ["readerFont","lineRange","marginRange"].forEach(id=>$(id).addEventListener("input",()=>{applyReaderLayout();settings.readerFont=$("readerFont").value;settings.lineHeight=$("lineRange").value;settings.margin=$("marginRange").value;saveSettings();}));
   $("highlightBtn").onclick=()=>{const sel=getSelection();if(!sel||sel.isCollapsed||!docEl.contains(sel.anchorNode)){toast("حدد نصاً داخل الكتاب أولاً");return;}const quote=sel.toString().trim();if(!quote)return;const mark=document.createElement("mark");mark.className="reader-highlight";try{sel.getRangeAt(0).surroundContents(mark);cur.meta.highlights=cur.meta.highlights||[];cur.meta.highlights.push({quote,ratio:curRatio(),created:Date.now()});saveMeta(cur.meta);toast("تم تظليل النص");}catch(e){toast("حدد جزءاً من فقرة واحدة");}closeSheet();};
   $("notesBtn").onclick=()=>{closeSheet();const body=openPanel("📝 ملاحظات الكتاب");const box=document.createElement("textarea");box.placeholder="اكتب ملاحظتك أو حدد نصاً ثم أضف ملاحظة";box.style.cssText="width:100%;min-height:90px;background:#222;color:#eee;border:1px solid #555;border-radius:8px;padding:10px";const save=mkBtn("","حفظ الملاحظة");const list=document.createElement("div");(cur.meta.notes||[]).forEach((n,i)=>{const d=document.createElement("div");d.className="note-card";d.textContent=n.text;const small=document.createElement("small");small.textContent=new Date(n.created).toLocaleString();d.prepend(small);list.appendChild(d);});save.onclick=async()=>{const text=box.value.trim();if(!text)return;cur.meta.notes=cur.meta.notes||[];cur.meta.notes.push({text,ratio:curRatio(),created:Date.now()});await saveMeta(cur.meta);box.value="";toast("حُفظت الملاحظة");};body.append(box,save,list);};
