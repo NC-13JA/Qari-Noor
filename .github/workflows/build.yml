@@ -22,6 +22,7 @@ jobs:
           assert html.lower().startswith("<!doctype html>")
           assert html.rstrip().endswith("</html>")
           assert 'id="gRemind"' in html and 'id="gNotify"' in html
+          assert "function splitSpeech" in html
           scripts = re.findall(r"<script(?:\s[^>]*)?>([\s\S]*?)</script>", html, re.I)
           inline = [s for s in scripts if s.strip()]
           assert inline, "No inline JavaScript found"
@@ -29,10 +30,18 @@ jobs:
           print(f"HTML OK; checked {len(inline)} inline script block(s)")
           PY
           node --check /tmp/qari-noor-inline.js
-      - name: Package web app
+      - name: Download local document libraries
         run: |
-          mkdir -p dist
+          mkdir -p dist/vendor
+          curl -fsSL https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js -o dist/vendor/pdf.min.js
+          curl -fsSL https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js -o dist/vendor/pdf.worker.min.js
+          curl -fsSL https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js -o dist/vendor/mammoth.browser.min.js
+      - name: Package offline-ready web app
+        run: |
           cp index.html manifest.webmanifest sw.js README.md dist/
+          sed -i 's#https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js#./vendor/pdf.min.js#g' dist/index.html
+          sed -i 's#https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js#./vendor/pdf.worker.min.js#g' dist/index.html
+          sed -i 's#https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js#./vendor/mammoth.browser.min.js#g' dist/index.html
           cd dist
           zip -r ../qari-noor-web.zip .
       - uses: actions/upload-artifact@v4
