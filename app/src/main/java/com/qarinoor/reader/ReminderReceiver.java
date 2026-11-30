@@ -23,7 +23,7 @@ public class ReminderReceiver extends BroadcastReceiver {
                 .setAutoCancel(true);
             if (Build.VERSION.SDK_INT < 26) builder.setPriority(Notification.PRIORITY_DEFAULT);
             NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-            manager.notify(7201, builder.build());
+            try { manager.notify(7201, builder.build()); } catch (SecurityException ignored) { }
         }
         MainActivity.scheduleNext(context);
     }
