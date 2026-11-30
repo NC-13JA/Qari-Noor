@@ -1,0 +1,1052 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>قارئ الكتب الليلي</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  :root { --bar-h: 56px; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; background: #111; color: #eee;
+    font-family: Tahoma, "Segoe UI", system-ui, sans-serif;
+  }
+  button, .btn {
+    background: #333; color: #eee; border: 1px solid #555; border-radius: 8px;
+    padding: 8px 11px; font-size: 14px; cursor: pointer; font-family: inherit; white-space: nowrap;
+  }
+  button:active, .btn:active { background: #444; }
+  button:disabled { opacity: .4; }
+  input[type=number], input[type=search], input[type=time], select {
+    background: #222; color: #eee; border: 1px solid #555; border-radius: 8px;
+    padding: 7px; font-size: 14px; font-family: inherit;
+  }
+  input[type=file] { display: none; }
+  input[type=range] { width: 120px; }
+
+  /* ---------- Library ---------- */
+  #libView { height: 100%; overflow-y: auto; padding: 14px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+  .top h2 { margin: 0; font-size: 20px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; }
+
+  #buddy { display: flex; align-items: flex-end; gap: 10px; justify-content: center; margin: 6px 0 12px; }
+  #bubble {
+    position: relative; background: #eee; color: #111; border-radius: 16px; padding: 10px 14px;
+    font-size: 15px; line-height: 1.7; max-width: 230px; min-height: 44px; margin-bottom: 26px;
+  }
+  #bubble::after {
+    content: ""; position: absolute; bottom: -8px; right: 18px;
+    border: 8px solid transparent; border-top-color: #eee; border-bottom: 0;
+  }
+  #owl { width: 110px; height: 110px; flex-shrink: 0; cursor: pointer; animation: bob 2.4s ease-in-out infinite; }
+  @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+  .eyes { transform-box: fill-box; transform-origin: center; animation: blink 4.5s infinite; }
+  @keyframes blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+  .pupil { animation: look 6s ease-in-out infinite; }
+  @keyframes look { 0%, 40% { transform: translateX(0); } 50%, 70% { transform: translateX(5px); } 80%, 100% { transform: translateX(-4px); } }
+  #wing { transform-box: fill-box; transform-origin: left center; animation: point 2.8s ease-in-out infinite; }
+  @keyframes point { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(20deg); } }
+
+  #goalCard { background: #1c1c1c; border: 1px solid #333; border-radius: 12px; padding: 12px; margin-bottom: 14px; }
+  #goalCard .gtext { font-size: 15px; margin-bottom: 8px; }
+  #goalCard .gmeta { font-size: 13px; color: #aaa; margin-top: 6px; }
+  .bar { height: 8px; background: #333; border-radius: 4px; overflow: hidden; }
+  .bar > div { height: 100%; background: #4a9; transition: width .4s; }
+
+  #shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+  .card { background: #1c1c1c; border: 1px solid #333; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .card.hot { border-color: #4a9; }
+  .card .name { font-size: 15px; line-height: 1.6; word-break: break-word; min-height: 48px; }
+  .card .meta { font-size: 12px; color: #999; }
+  .card .acts { display: flex; gap: 6px; }
+  .card .acts .openB { flex: 1; }
+  .done { color: #4a9; }
+  #emptyLib { text-align: center; color: #888; line-height: 1.9; padding: 0 16px; }
+
+  /* ---------- Reader ---------- */
+  #readView { position: fixed; inset: 0; }
+  #bar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 3; height: var(--bar-h);
+    background: #1c1c1c; border-bottom: 1px solid #333; padding: 8px 10px;
+    display: flex; align-items: center; gap: 8px; transition: transform .25s;
+  }
+  #bar.hide { transform: translateY(-100%); }
+  #title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: #ccc; }
+  #pageInfo { font-size: 13px; color: #aaa; white-space: nowrap; }
+
+  #viewer {
+    position: fixed; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    padding: var(--bar-h) 0 30px; background: #111;
+  }
+  #pages { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  .pg { background: #fff; position: relative; box-shadow: 0 0 10px #000; }
+  .pg canvas { display: block; width: 100%; height: 100%; }
+  #doc {
+    max-width: 820px; margin: 0 auto; background: #fff; color: #000;
+    padding: 40px 36px; line-height: 1.9; font-size: 18px; direction: rtl; box-shadow: 0 0 10px #000;
+  }
+  #doc img { max-width: 100%; height: auto; }
+  #doc table { border-collapse: collapse; max-width: 100%; }
+  #doc td, #doc th { border: 1px solid #999; padding: 4px 8px; }
+  .flash { background: #ff0 !important; color: #000 !important; }
+
+  #progress { position: fixed; bottom: 0; left: 0; right: 0; height: 14px; z-index: 3; cursor: pointer; }
+  #progressFill { position: absolute; bottom: 0; left: 0; height: 3px; width: 0; background: #4a9; }
+
+  /* Floating button and tools sheet */
+  #fab {
+    position: fixed; bottom: 26px; right: 16px; z-index: 6; width: 52px; height: 52px;
+    border-radius: 50%; font-size: 22px; padding: 0; background: #2a2a2a; border: 1px solid #666;
+    box-shadow: 0 2px 10px #000;
+  }
+  #sheetBg { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 6; }
+  #sheet {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 7; max-height: 72vh; overflow-y: auto;
+    background: #1c1c1c; border-top: 1px solid #333; border-radius: 16px 16px 0 0;
+    padding: 10px 12px 18px; transform: translateY(105%); transition: transform .25s;
+  }
+  #sheet.open { transform: none; }
+  .grip { width: 44px; height: 5px; background: #555; border-radius: 3px; margin: 0 auto 10px; }
+  #sheet .row { margin-bottom: 8px; }
+  #sheet span { font-size: 13px; color: #bbb; }
+  #gotoInput { width: 80px; }
+
+  /* ---------- Panels & toast ---------- */
+  #panel { position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 8; display: flex; align-items: center; justify-content: center; padding: 10px; }
+  #panelBox { background: #1c1c1c; width: min(480px, 100%); max-height: 82vh; display: flex; flex-direction: column; border-radius: 12px; border: 1px solid #333; }
+  #panelHead { display: flex; justify-content: space-between; align-items: center; padding: 12px; border-bottom: 1px solid #333; }
+  #panelHead b { font-size: 16px; }
+  #panelBody { overflow-y: auto; padding: 8px 12px 14px; }
+  .srow { display: flex; gap: 8px; margin-bottom: 10px; }
+  .srow input { flex: 1; min-width: 0; }
+  .item { display: block; width: 100%; text-align: right; background: transparent; border: none; border-bottom: 1px solid #2a2a2a; border-radius: 0; padding: 10px 6px; font-size: 15px; line-height: 1.6; }
+  .item:active { background: #333; }
+  .bm { display: flex; align-items: center; gap: 8px; }
+  .bm .go { flex: 1; text-align: right; background: none; border: none; padding: 10px 6px; font-size: 15px; }
+  .bm .del { background: none; border: none; color: #c66; }
+  .hit { font-size: 14px; color: #ccc; line-height: 1.7; }
+  .hit b { color: #4a9; }
+  .empty { text-align: center; color: #888; padding: 16px; line-height: 1.8; }
+  .frm label { font-size: 13px; color: #bbb; display: block; margin: 12px 0 4px; }
+  .frm select, .frm input { width: 100%; }
+  .frm .row { margin-top: 14px; }
+  #hint { font-size: 13px; color: #aaa; min-height: 20px; }
+  #toast {
+    position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%); background: #eee; color: #111;
+    padding: 10px 18px; border-radius: 20px; z-index: 9; font-size: 14px; opacity: 0; transition: opacity .3s;
+    pointer-events: none; white-space: nowrap; max-width: 92vw; overflow: hidden; text-overflow: ellipsis;
+  }
+  #toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<!-- ===== Library ===== -->
+<div id="libView">
+  <div class="top">
+    <h2>📚 مكتبتي</h2>
+    <div class="row">
+      <button id="goalBtn">🎯 الهدف والتذكير</button>
+      <label class="btn" for="fileInput">➕ إضافة كتاب</label>
+      <input type="file" id="fileInput" accept=".pdf,.docx">
+    </div>
+  </div>
+
+  <section id="buddy">
+    <div id="bubble">أهلاً بك!</div>
+    <svg id="owl" viewBox="0 0 160 160" title="اضغط لرسالة تحفيزية">
+      <path d="M36 62 L46 20 L68 50 Z" fill="#e8b04b"/>
+      <path d="M124 62 L114 20 L92 50 Z" fill="#e8b04b"/>
+      <ellipse cx="80" cy="98" rx="54" ry="50" fill="#e8b04b"/>
+      <ellipse cx="80" cy="104" rx="36" ry="36" fill="#f7dc9a"/>
+      <g class="eyes">
+        <circle cx="62" cy="72" r="18" fill="#fff"/>
+        <circle cx="98" cy="72" r="18" fill="#fff"/>
+        <circle class="pupil" cx="64" cy="74" r="7" fill="#222"/>
+        <circle class="pupil" cx="100" cy="74" r="7" fill="#222"/>
+      </g>
+      <path d="M76 86 L84 86 L80 96 Z" fill="#ff8c3a"/>
+      <path d="M68 102 Q80 112 92 102" stroke="#8a4b12" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <circle cx="48" cy="94" r="6" fill="#ffa07a" opacity=".6"/>
+      <circle cx="112" cy="94" r="6" fill="#ffa07a" opacity=".6"/>
+      <path id="wing" d="M126 104 Q156 96 166 128 Q148 124 126 116 Z" fill="#d89a35"/>
+    </svg>
+  </section>
+
+  <section id="goalCard"></section>
+  <div id="shelf"></div>
+  <p id="emptyLib" hidden>لا توجد كتب بعد.<br>أضف كتاباً من الزر أعلاه، وسيبقى محفوظاً هنا على جهازك.</p>
+</div>
+
+<!-- ===== Reader ===== -->
+<div id="readView" hidden>
+  <header id="bar">
+    <button id="backBtn">➡ المكتبة</button>
+    <span id="title"></span>
+    <span id="pageInfo"></span>
+  </header>
+
+  <div id="viewer">
+    <div id="pages" hidden></div>
+    <div id="doc" hidden></div>
+  </div>
+
+  <div id="progress"><div id="progressFill"></div></div>
+  <button id="fab" title="الأدوات">☰</button>
+</div>
+
+<!-- Tools sheet opened by the floating button -->
+<div id="sheetBg" hidden></div>
+<div id="sheet">
+  <div class="grip"></div>
+  <div class="row">
+    <input type="number" id="gotoInput" min="1" placeholder="صفحة">
+    <button id="gotoBtn">اذهب</button>
+    <button id="searchBtn">🔎 بحث</button>
+    <button id="tocBtn">📑 الفهرس</button>
+  </div>
+  <div class="row">
+    <button id="bmBtn">🔖 إشارة</button>
+    <button id="bmListBtn">📌 الإشارات</button>
+    <button id="modeBtn">🌙 ليلي</button>
+    <button id="ttsBtn">🔊 استماع</button>
+  </div>
+  <div class="row">
+    <span>سطوع</span><input type="range" id="brightRange" min="40" max="100">
+    <span>تباين</span><input type="range" id="contrastRange" min="80" max="130">
+  </div>
+  <div class="row">
+    <button id="zoomOut">🔍−</button>
+    <button id="zoomIn">🔍+</button>
+    <button id="fontOut">A−</button>
+    <button id="fontIn">A+</button>
+  </div>
+  <div class="row">
+    <span>سرعة التمرير</span><input type="range" id="speedRange" min="1" max="10">
+    <button id="autoBtn">▶ تمرير تلقائي</button>
+  </div>
+</div>
+
+<!-- Generic panel (TOC, search, bookmarks, goals) -->
+<div id="panel" hidden>
+  <div id="panelBox">
+    <div id="panelHead"><b id="panelTitle"></b><button id="panelClose">✕</button></div>
+    <div id="panelBody"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+  const $ = id => document.getElementById(id);
+  const viewer = $("viewer"), pagesEl = $("pages"), docEl = $("doc");
+  const dpr = window.devicePixelRatio || 1;
+  const MAX_WIDTH = 900;
+
+  // ---------- Settings (saved on this device) ----------
+  const settings = Object.assign({
+    mode: "night", bright: 100, contrast: 100, font: 18, zoom: 1, speed: 3,
+    goal: { type: "minutes", period: "day", target: 20 },
+    reminder: ""
+  }, JSON.parse(localStorage.getItem("noorSettings") || "{}"));
+  function saveSettings() { localStorage.setItem("noorSettings", JSON.stringify(settings)); }
+
+  // ---------- Date and activity helpers ----------
+  const pad = n => String(n).padStart(2, "0");
+  function dateKey(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
+  function getActivity() { return JSON.parse(localStorage.getItem("noorActivity") || "{}"); }
+  function addActivity(fn) {
+    const a = getActivity();
+    const k = dateKey(new Date());
+    a[k] = a[k] || { min: 0, books: [] };
+    fn(a[k]);
+    localStorage.setItem("noorActivity", JSON.stringify(a));
+  }
+  function periodKeys(period) {
+    const n = period === "day" ? 1 : period === "week" ? 7 : 30;
+    const keys = [], d = new Date();
+    for (let i = 0; i < n; i++) { keys.push(dateKey(d)); d.setDate(d.getDate() - 1); }
+    return keys;
+  }
+  function goalProgress() {
+    const g = settings.goal, act = getActivity();
+    let value = 0;
+    for (const k of periodKeys(g.period)) {
+      const a = act[k];
+      if (!a) continue;
+      value += g.type === "minutes" ? (a.min || 0) : (a.books || []).length;
+    }
+    return { value, target: g.target, done: value >= g.target };
+  }
+  function streakDays() {
+    const act = getActivity(), d = new Date();
+    if (!(act[dateKey(d)] && act[dateKey(d)].min > 0)) d.setDate(d.getDate() - 1);
+    let n = 0;
+    while (act[dateKey(d)] && act[dateKey(d)].min > 0) { n++; d.setDate(d.getDate() - 1); }
+    return n;
+  }
+  const PERIOD_AR = { day: "اليوم", week: "هذا الأسبوع", month: "هذا الشهر" };
+  const PERIOD_SHORT = { day: "يومياً", week: "أسبوعياً", month: "شهرياً" };
+  function goalText() {
+    const g = settings.goal;
+    return g.type === "minutes"
+      ? g.target + " دقيقة قراءة " + PERIOD_SHORT[g.period]
+      : "إنهاء " + g.target + " كتاب " + PERIOD_SHORT[g.period];
+  }
+
+  // ---------- Library storage (IndexedDB keeps files on this device) ----------
+  let db = null;
+  function openDb() {
+    return new Promise((res, rej) => {
+      const r = indexedDB.open("noorReader", 1);
+      r.onupgradeneeded = () => {
+        r.result.createObjectStore("files");
+        r.result.createObjectStore("meta", { keyPath: "id" });
+      };
+      r.onsuccess = () => { db = r.result; res(); };
+      r.onerror = () => rej(r.error);
+    });
+  }
+  function dbop(store, mode, fn) {
+    return new Promise((res, rej) => {
+      const t = db.transaction(store, mode);
+      const r = fn(t.objectStore(store));
+      t.oncomplete = () => res(r.result);
+      t.onerror = () => rej(t.error);
+    });
+  }
+  const saveMeta = m => dbop("meta", "readwrite", s => s.put(m));
+  const allMeta = () => dbop("meta", "readonly", s => s.getAll());
+  const getMeta = id => dbop("meta", "readonly", s => s.get(id));
+  const getFile = id => dbop("files", "readonly", s => s.get(id));
+  const putFile = (id, blob) => dbop("files", "readwrite", s => s.put(blob, id));
+  async function removeBook(id) {
+    await dbop("meta", "readwrite", s => s.delete(id));
+    await dbop("files", "readwrite", s => s.delete(id));
+  }
+
+  // ---------- State ----------
+  let cur = null, saveTimer = null, lastY = 0, lastActive = 0, msgIdx = 0;
+
+  // ---------- Helpers ----------
+  function mkBtn(cls, text) {
+    const b = document.createElement("button");
+    if (cls) b.className = cls;
+    b.textContent = text;
+    return b;
+  }
+  function formatSize(b) { return b > 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.round(b / 1024) + " KB"; }
+  function toast(msg) {
+    const t = $("toast");
+    t.textContent = msg; t.classList.add("show");
+    clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2200);
+  }
+  function contentEl() { return cur && cur.kind === "docx" ? docEl : pagesEl; }
+  function curRatio() { const h = contentEl().offsetHeight; return h ? viewer.scrollTop / h : 0; }
+  function topOf(el) { return el.getBoundingClientRect().top - viewer.getBoundingClientRect().top + viewer.scrollTop; }
+  function setBarH() { document.documentElement.style.setProperty("--bar-h", $("bar").offsetHeight + "px"); }
+
+  // ---------- Owl companion: speech with typing effect ----------
+  let typeTimer = null;
+  function say(text) {
+    clearTimeout(typeTimer);
+    const el = $("bubble");
+    el.textContent = "";
+    let i = 0;
+    (function step() {
+      el.textContent = text.slice(0, ++i);
+      if (i < text.length) typeTimer = setTimeout(step, 26);
+    })();
+  }
+
+  const ENCOURAGE = [
+    "القراءة رحلة تبدأ بصفحة واحدة 📚",
+    "كل دقيقة قراءة تصنع فرقاً حقيقياً 💪",
+    "كتاب اليوم، وعي الغد ✨",
+    "لا تحتاج أن تقرأ كثيراً، فقط أن تستمر 🌱",
+    "عقلك يحب القراءة، فامنحه وقتاً الليلة 🌙"
+  ];
+
+  // Builds a message from the current state (rules-based, adapts to the reader's situation)
+  function buildMessages() {
+    const msgs = [];
+    const hour = new Date().getHours();
+    const greet = hour < 12 ? "صباح الخير" : hour < 18 ? "مساء النور" : "مساء الخير";
+    const books = cur ? [] : null;
+    const gp = goalProgress();
+    const streak = streakDays();
+    const unfinished = (window.__books || []).filter(b => !b.finishedAt);
+    const last = (window.__books || []).slice().sort((a, b) => b.lastOpened - a.lastOpened)[0];
+
+    if (!window.__books || !window.__books.length) {
+      msgs.push("أهلاً بك! أضف كتابك الأول وابدأ رحلتك 📖");
+    } else {
+      msgs.push(greet + "! هدفك: " + goalText() + " 🎯");
+      if (gp.done) msgs.push("أحسنت! حققت هدفك لهذه الفترة 🎉 استمر!");
+      else msgs.push("باقي " + (gp.target - gp.value) + (settings.goal.type === "minutes" ? " دقيقة" : " كتاب") + " لتحقق هدفك 💪");
+      if (streak >= 2) msgs.push("🔥 " + streak + " أيام متتالية من القراءة، لا تكسر السلسلة!");
+      if (last && !last.finishedAt) msgs.push("تابع من حيث توقفت في \"" + last.name + "\" 👉");
+      if (unfinished.length === 0 && window.__books.length) msgs.push("أنهيت كل كتبك! هل تريد إضافة كتاب جديد؟ 📚");
+    }
+    return msgs.concat(ENCOURAGE);
+  }
+
+  // ---------- Library screen ----------
+  async function renderLibrary() {
+    const list = (await allMeta()).sort((a, b) => b.lastOpened - a.lastOpened);
+    window.__books = list;
+
+    // Goal card
+    const gp = goalProgress();
+    const pct = Math.min(100, Math.round((gp.value / gp.target) * 100));
+    $("goalCard").innerHTML =
+      '<div class="gtext"></div><div class="bar"><div></div></div>' +
+      '<div class="gmeta"></div>';
+    $("goalCard").querySelector(".gtext").textContent =
+      "🎯 هدفك: " + goalText() + (gp.done ? " ✅ تم تحقيقه" : "");
+    $("goalCard").querySelector(".bar > div").style.width = pct + "%";
+    $("goalCard").querySelector(".gmeta").textContent =
+      "التقدم: " + gp.value + " / " + gp.target + (settings.goal.type === "minutes" ? " دقيقة" : " كتاب") +
+      "   •   🔥 السلسلة: " + streakDays() + " يوم";
+
+    // Shelf
+    const shelf = $("shelf");
+    shelf.innerHTML = "";
+    $("emptyLib").hidden = list.length > 0;
+    list.forEach((m, i) => {
+      const p = Math.round((m.ratio || 0) * 100);
+      const card = document.createElement("div");
+      card.className = "card" + (i === 0 ? " hot" : "");
+      card.innerHTML =
+        '<div class="name"></div><div class="meta"></div>' +
+        '<div class="bar"><div></div></div>' +
+        '<div class="acts"><button class="openB">📖 فتح</button><button class="delB" title="حذف">🗑</button></div>';
+      card.querySelector(".name").textContent = m.name;
+      const metaEl = card.querySelector(".meta");
+      metaEl.textContent = (m.type === "docx" ? "Word" : "PDF") + " • " + formatSize(m.size) + " • " + p + "٪";
+      if (m.finishedAt) { const s = document.createElement("span"); s.className = "done"; s.textContent = " • ✅ مكتمل"; metaEl.appendChild(s); }
+      card.querySelector(".bar > div").style.width = p + "%";
+      card.querySelector(".openB").onclick = () => openBook(m.id);
+      card.querySelector(".delB").onclick = async () => {
+        if (confirm("حذف هذا الكتاب من المكتبة؟")) { await removeBook(m.id); renderLibrary(); }
+      };
+      shelf.appendChild(card);
+    });
+
+    say(buildMessages()[msgIdx % buildMessages().length]);
+  }
+
+  $("owl").addEventListener("click", () => {
+    const msgs = buildMessages();
+    msgIdx = (msgIdx + 1) % msgs.length;
+    say(msgs[msgIdx]);
+  });
+
+  $("fileInput").addEventListener("change", async e => {
+    const f = e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    const type = /\.docx$/i.test(f.name) ? "docx" : "pdf";
+    await putFile(id, f);
+    await saveMeta({
+      id, name: f.name.replace(/\.(pdf|docx)$/i, ""), type, size: f.size,
+      added: Date.now(), lastOpened: Date.now(), ratio: 0, bookmarks: []
+    });
+    openBook(id);
+  });
+
+  // ---------- Goal and reminder panel ----------
+  $("goalBtn").onclick = () => {
+    const b = openPanel("🎯 الهدف والتذكير");
+    b.innerHTML =
+      '<div class="frm">' +
+      '<label>نوع الهدف</label>' +
+      '<select id="gType"><option value="minutes">دقائق قراءة</option><option value="books">إنهاء كتب</option></select>' +
+      '<label>الفترة</label>' +
+      '<select id="gPeriod"><option value="day">يومياً</option><option value="week">أسبوعياً</option><option value="month">شهرياً</option></select>' +
+      '<label>الهدف</label>' +
+      '<input type="number" id="gTarget" min="1" max="10000">' +
+      '<label for="gRemind">وقت التذكير اليومي (اختياري)</label>' +
+      '<input type="time" id="gRemind">' +
+      '<div class="row"><button id="gNotify" type="button">🔔 تفعيل الإشعارات</button><button id="gSave">💾 حفظ</button></div>' +
+      '<p id="hint"></p></div>';
+    $("gType").value = settings.goal.type;
+    $("gPeriod").value = settings.goal.period;
+    $("gTarget").value = settings.goal.target;
+    $("gRemind").value = settings.reminder || "";
+
+    $("gSave").onclick = () => {
+      settings.goal = {
+        type: $("gType").value,
+        period: $("gPeriod").value,
+        target: Math.max(1, parseInt($("gTarget").value, 10) || 1)
+      };
+      settings.reminder = $("gRemind").value;
+      saveSettings();
+      closePanel();
+      renderLibrary();
+      toast("تم حفظ هدفك ✅");
+    };
+    $("gNotify").onclick = async () => {
+      if (!("Notification" in window)) { $("hint").textContent = "متصفحك لا يدعم الإشعارات"; return; }
+      const p = await Notification.requestPermission();
+      $("hint").textContent = p === "granted"
+        ? "تم تفعيل الإشعارات 🔔 ستصلك تذكيرات أثناء فتح التطبيق"
+        : "لم يتم السماح بالإشعارات، يمكنك تفعيلها من إعدادات المتصفح";
+    };
+  };
+
+  // Reminders: calm by design. Off unless the user sets a time, at most one per day,
+  // and skipped on any day the user has already read.
+  function notify(title, body) {
+    if ("Notification" in window && Notification.permission === "granted") {
+      new Notification(title, { body, silent: true });
+    } else {
+      toast(title + " " + body);
+    }
+  }
+  setInterval(() => {
+    if (!settings.reminder) return;
+    const now = new Date();
+    const hhmm = pad(now.getHours()) + ":" + pad(now.getMinutes());
+    const today = dateKey(now);
+    const readToday = ((getActivity()[today] || {}).min || 0) > 0;
+    if (hhmm === settings.reminder && !readToday && localStorage.getItem("remindedOn") !== today) {
+      localStorage.setItem("remindedOn", today);
+      notify("📖 وقت القراءة", "خصص بضع دقائق لكتابك اليوم");
+    }
+  }, 30000);
+
+  // Reading time tracking: one minute per minute of active reading
+  ["scroll", "touchstart", "click", "keydown"].forEach(ev =>
+    viewer.addEventListener(ev, () => { lastActive = Date.now(); }, { passive: true })
+  );
+  setInterval(() => {
+    if (!cur || document.hidden || Date.now() - lastActive > 120000) return;
+    const before = goalProgress().done;
+    addActivity(a => { a.min = (a.min || 0) + 1; });
+    const after = goalProgress().done;
+    const celebrated = localStorage.getItem("celebrated") === dateKey(new Date());
+    if (!before && after && !celebrated) {
+      localStorage.setItem("celebrated", dateKey(new Date()));
+      toast("🎉 حققت هدفك! أحسنت");
+    }
+  }, 60000);
+
+  // ---------- Opening a book ----------
+  async function openBook(id) {
+    const meta = await getMeta(id);
+    const blob = await getFile(id);
+    if (!meta || !blob) { toast("تعذر فتح الكتاب"); return; }
+
+    meta.lastOpened = Date.now();
+    await saveMeta(meta);
+
+    cur = { meta, kind: meta.type, pdf: null, sizes: [], wraps: [], toc: [] };
+    lastActive = Date.now();
+    $("libView").hidden = true;
+    $("readView").hidden = false;
+    $("title").textContent = meta.name;
+    $("pageInfo").textContent = "جارٍ التحميل...";
+    $("bar").classList.remove("hide");
+    lastY = 0;
+    observer.disconnect();
+
+    const isPdf = cur.kind === "pdf";
+    ["gotoInput", "gotoBtn", "zoomIn", "zoomOut"].forEach(i => $(i).disabled = !isPdf);
+    ["fontIn", "fontOut"].forEach(i => $(i).disabled = isPdf);
+
+    setBarH();
+    applyStyle();
+    refreshModeBtn();
+    initSliders();
+
+    if (isPdf) await openPdf(blob, meta.ratio);
+    else await openDocx(blob, meta.ratio);
+
+    setBarH();
+    updateIndicator();
+    updateProgress();
+  }
+
+  function showLibrary() {
+    savePos();
+    stopSpeech();
+    stopAuto();
+    closeSheet();
+    closePanel();
+    observer.disconnect();
+    if (cur && cur.pdf) cur.pdf.destroy();
+    cur = null;
+    $("readView").hidden = true;
+    $("libView").hidden = false;
+    pagesEl.innerHTML = "";
+    docEl.innerHTML = "";
+    renderLibrary();
+  }
+
+  // ---------- PDF ----------
+  async function openPdf(blob, ratio) {
+    cur.pdf = await pdfjsLib.getDocument({ data: await blob.arrayBuffer() }).promise;
+    cur.sizes = [];
+    for (let i = 1; i <= cur.pdf.numPages; i++) {
+      const p = await cur.pdf.getPage(i);
+      cur.sizes.push(p.getViewport({ scale: 1 }));
+    }
+    docEl.hidden = true;
+    pagesEl.hidden = false;
+    build(ratio);
+    cur.toc = await loadPdfToc();
+  }
+
+  async function loadPdfToc() {
+    const outline = await cur.pdf.getOutline();
+    if (!outline) return [];
+    const items = [];
+    async function walk(list, depth) {
+      for (const it of list) {
+        let idx = null;
+        try { idx = await resolveDest(it.dest); } catch (_) {}
+        items.push({ title: it.title, depth, idx });
+        if (it.items && it.items.length) await walk(it.items, depth + 1);
+      }
+    }
+    await walk(outline, 0);
+    return items.filter(i => i.idx !== null);
+  }
+
+  async function resolveDest(dest) {
+    if (!dest) return null;
+    if (typeof dest === "string") dest = await cur.pdf.getDestination(dest);
+    if (!dest) return null;
+    const ref = dest[0];
+    if (typeof ref === "object") return await cur.pdf.getPageIndex(ref);
+    return typeof ref === "number" ? ref : null;
+  }
+
+  function build(keepRatio = null) {
+    if (!cur || cur.kind !== "pdf") return;
+    const ratio = keepRatio !== null ? keepRatio
+                : (pagesEl.offsetHeight ? viewer.scrollTop / pagesEl.offsetHeight : 0);
+    observer.disconnect();
+    pagesEl.innerHTML = "";
+    cur.wraps = [];
+    const cssW = Math.min(viewer.clientWidth - 24, MAX_WIDTH) * settings.zoom;
+    cur.sizes.forEach((vp, i) => {
+      const w = document.createElement("div");
+      w.className = "pg";
+      w.style.width = cssW + "px";
+      w.style.height = (vp.height * cssW / vp.width) + "px";
+      w.dataset.n = i + 1;
+      w.dataset.w = cssW;
+      pagesEl.appendChild(w);
+      cur.wraps.push(w);
+      observer.observe(w);
+    });
+    viewer.scrollTop = ratio * pagesEl.offsetHeight;
+    updateIndicator();
+    updateProgress();
+  }
+
+  // Lazy rendering: draw pages near the screen, free pages far away
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(en => {
+      if (en.isIntersecting) renderPage(en.target);
+      else unloadPage(en.target);
+    });
+  }, { root: viewer, rootMargin: "1200px 0px" });
+
+  async function renderPage(w) {
+    if (!cur || !cur.pdf || w.dataset.done === "1" || w.dataset.busy === "1") return;
+    w.dataset.busy = "1";
+    const page = await cur.pdf.getPage(parseInt(w.dataset.n));
+    const vp1 = page.getViewport({ scale: 1 });
+    const vp = page.getViewport({ scale: parseFloat(w.dataset.w) * dpr / vp1.width });
+    const c = document.createElement("canvas");
+    c.width = Math.floor(vp.width);
+    c.height = Math.floor(vp.height);
+    w.appendChild(c);
+    await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+    w.dataset.done = "1";
+    w.dataset.busy = "0";
+  }
+
+  function unloadPage(w) {
+    if (w.dataset.done !== "1") return;
+    w.innerHTML = "";
+    w.dataset.done = "";
+  }
+
+  function currentPage() {
+    const mid = viewer.scrollTop + viewer.clientHeight * 0.35;
+    let idx = 0;
+    for (let i = 0; i < cur.wraps.length; i++) {
+      if (topOf(cur.wraps[i]) <= mid) idx = i; else break;
+    }
+    return idx + 1;
+  }
+
+  // ---------- Word (docx) ----------
+  async function openDocx(blob, ratio) {
+    cur.kind = "docx";
+    const result = await mammoth.convertToHtml({ arrayBuffer: await blob.arrayBuffer() });
+    pagesEl.hidden = true;
+    docEl.hidden = false;
+    docEl.innerHTML = result.value;
+    docEl.style.fontSize = settings.font + "px";
+    cur.toc = [];
+    docEl.querySelectorAll("h1, h2, h3").forEach((h, i) => {
+      h.id = "h" + i;
+      cur.toc.push({
+        title: h.textContent.trim(),
+        depth: h.tagName === "H1" ? 0 : h.tagName === "H2" ? 1 : 2,
+        id: "h" + i
+      });
+    });
+    applyStyle();
+    viewer.scrollTop = ratio * docEl.offsetHeight;
+  }
+
+  // ---------- Position, progress, finishing ----------
+  function savePos() {
+    if (!cur || !contentEl().offsetHeight) return;
+    cur.meta.ratio = curRatio();
+    // Finished when the reader reaches the end of the content
+    const atEnd = viewer.scrollTop + viewer.clientHeight >= viewer.scrollHeight - 40;
+    if (atEnd && !cur.meta.finishedAt) {
+      cur.meta.finishedAt = Date.now();
+      addActivity(a => { a.books = a.books || []; a.books.push(cur.meta.id); });
+      toast("🎉 أنهيت الكتاب! أحسنت");
+    }
+    saveMeta(cur.meta);
+  }
+
+  function updateIndicator() {
+    if (!cur) return;
+    if (cur.kind === "docx") { $("pageInfo").textContent = Math.round(curRatio() * 100) + "٪"; return; }
+    if (!cur.pdf) return;
+    $("pageInfo").textContent = "صفحة " + currentPage() + " من " + cur.pdf.numPages;
+  }
+
+  function updateProgress() {
+    if (!cur) return;
+    $("progressFill").style.width = Math.min(100, curRatio() * 100) + "%";
+  }
+
+  viewer.addEventListener("scroll", () => {
+    const y = viewer.scrollTop;
+    if (y > lastY + 8 && y > 120) $("bar").classList.add("hide");
+    else if (y < lastY - 8) $("bar").classList.remove("hide");
+    lastY = y;
+    updateIndicator();
+    updateProgress();
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(savePos, 800);
+  }, { passive: true });
+
+  viewer.addEventListener("click", () => { if (cur) $("bar").classList.toggle("hide"); });
+  window.addEventListener("pagehide", savePos);
+
+  // ---------- Navigation ----------
+  function jumpTo(item) {
+    if (cur.kind === "docx") {
+      const el = document.getElementById(item.id);
+      if (el) viewer.scrollTop = topOf(el) - 16;
+    } else {
+      viewer.scrollTop = topOf(cur.wraps[item.idx]);
+    }
+    updateIndicator();
+    updateProgress();
+  }
+
+  function goToPage() {
+    if (!cur || cur.kind !== "pdf") return;
+    let n = parseInt($("gotoInput").value, 10);
+    if (isNaN(n)) return;
+    n = Math.min(Math.max(n, 1), cur.pdf.numPages);
+    $("gotoInput").value = "";
+    closeSheet();
+    jumpTo({ idx: n - 1 });
+  }
+  $("gotoBtn").onclick = goToPage;
+  $("gotoInput").addEventListener("keydown", e => { if (e.key === "Enter") goToPage(); });
+
+  $("progress").addEventListener("click", e => {
+    if (!cur) return;
+    viewer.scrollTop = (e.clientX / innerWidth) * contentEl().offsetHeight;
+  });
+
+  // ---------- Floating button and sheet ----------
+  function openSheet() { $("sheet").classList.add("open"); $("sheetBg").hidden = false; }
+  function closeSheet() { $("sheet").classList.remove("open"); $("sheetBg").hidden = true; }
+  $("fab").onclick = () => ($("sheet").classList.contains("open") ? closeSheet() : openSheet());
+  $("sheetBg").onclick = closeSheet;
+
+  // ---------- Panels ----------
+  function openPanel(title) {
+    $("panelTitle").textContent = title;
+    $("panelBody").innerHTML = "";
+    $("panel").hidden = false;
+    return $("panelBody");
+  }
+  function closePanel() { $("panel").hidden = true; }
+  $("panelClose").onclick = closePanel;
+  $("panel").addEventListener("click", e => { if (e.target.id === "panel") closePanel(); });
+
+  // ---------- Table of contents ----------
+  $("tocBtn").onclick = () => {
+    closeSheet();
+    const body = openPanel("📑 الفهرس");
+    if (!cur.toc.length) { body.innerHTML = '<p class="empty">لا يحتوي هذا الكتاب على فهرس</p>'; return; }
+    cur.toc.forEach(it => {
+      const b = mkBtn("item", it.title || "(بدون عنوان)");
+      b.style.paddingRight = (8 + it.depth * 18) + "px";
+      b.onclick = () => { closePanel(); jumpTo(it); };
+      body.appendChild(b);
+    });
+  };
+
+  // ---------- Search ----------
+  async function searchPdf(q) {
+    const out = [];
+    const lq = q.toLowerCase();
+    for (let n = 1; n <= cur.pdf.numPages && out.length < 300; n++) {
+      const p = await cur.pdf.getPage(n);
+      const tc = await p.getTextContent();
+      const t = tc.items.map(x => x.str).join(" ");
+      const lt = t.toLowerCase();
+      let i = lt.indexOf(lq);
+      while (i >= 0 && out.length < 300) {
+        out.push({
+          label: "صفحة " + n,
+          snip: t.slice(Math.max(0, i - 40), i + q.length + 40),
+          go: () => jumpTo({ idx: n - 1 })
+        });
+        i = lt.indexOf(lq, i + q.length);
+      }
+    }
+    return out;
+  }
+
+  function searchDocx(q) {
+    const out = [];
+    const lq = q.toLowerCase();
+    const walker = document.createTreeWalker(docEl, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode()) && out.length < 300) {
+      const t = node.textContent, lt = t.toLowerCase();
+      let i = lt.indexOf(lq);
+      while (i >= 0 && out.length < 300) {
+        const el = node.parentElement;
+        out.push({
+          label: "نتيجة",
+          snip: t.slice(Math.max(0, i - 40), i + q.length + 40),
+          go: () => {
+            viewer.scrollTop = topOf(el) - 16;
+            el.classList.add("flash");
+            setTimeout(() => el.classList.remove("flash"), 1500);
+          }
+        });
+        i = lt.indexOf(lq, i + q.length);
+      }
+    }
+    return out;
+  }
+
+  $("searchBtn").onclick = () => {
+    closeSheet();
+    const body = openPanel("🔎 بحث في الكتاب");
+    const row = document.createElement("div");
+    row.className = "srow";
+    const inp = document.createElement("input");
+    inp.type = "search";
+    inp.placeholder = "اكتب الكلمة أو العبارة";
+    const go = mkBtn("", "بحث");
+    row.append(inp, go);
+    const hits = document.createElement("div");
+    body.append(row, hits);
+    setTimeout(() => inp.focus(), 50);
+
+    const run = async () => {
+      const q = inp.value.trim();
+      if (q.length < 2) return;
+      hits.innerHTML = '<p class="empty">جارٍ البحث...</p>';
+      const results = cur.kind === "pdf" ? await searchPdf(q) : searchDocx(q);
+      hits.innerHTML = "";
+      if (!results.length) { hits.innerHTML = '<p class="empty">لا توجد نتائج</p>'; return; }
+      const note = document.createElement("p");
+      note.className = "empty";
+      note.textContent = "عدد النتائج: " + results.length;
+      hits.appendChild(note);
+      results.forEach(r => {
+        const b = mkBtn("item hit", "");
+        const lab = document.createElement("b");
+        lab.textContent = r.label + "  ";
+        b.appendChild(lab);
+        b.appendChild(document.createTextNode("…" + r.snip + "…"));
+        b.onclick = () => { closePanel(); r.go(); };
+        hits.appendChild(b);
+      });
+    };
+    go.onclick = run;
+    inp.addEventListener("keydown", e => { if (e.key === "Enter") run(); });
+  };
+
+  // ---------- Bookmarks ----------
+  $("bmBtn").onclick = async () => {
+    if (!cur) return;
+    const label = cur.kind === "pdf" ? "صفحة " + currentPage() : "موضع " + Math.round(curRatio() * 100) + "٪";
+    cur.meta.bookmarks.push({ ratio: curRatio(), label });
+    await saveMeta(cur.meta);
+    closeSheet();
+    toast("تمت إضافة الإشارة 🔖");
+  };
+
+  $("bmListBtn").onclick = () => {
+    closeSheet();
+    const body = openPanel("📌 الإشارات المرجعية");
+    const list = cur.meta.bookmarks;
+    if (!list.length) {
+      body.innerHTML = '<p class="empty">لا توجد إشارات بعد.<br>افتح القائمة ☰ واضغط 🔖 إشارة أثناء القراءة.</p>';
+      return;
+    }
+    list.forEach((bm, i) => {
+      const row = document.createElement("div");
+      row.className = "item bm";
+      const go = mkBtn("go", bm.label);
+      go.onclick = () => { closePanel(); viewer.scrollTop = bm.ratio * contentEl().offsetHeight; };
+      const del = mkBtn("del", "✕");
+      del.onclick = async () => {
+        list.splice(i, 1);
+        await saveMeta(cur.meta);
+        $("bmListBtn").click();
+      };
+      row.append(go, del);
+      body.appendChild(row);
+    });
+  };
+
+  // ---------- Appearance ----------
+  const MODES = ["night", "day", "sepia"];
+  const MODE_LABEL = { night: "🌙 ليلي", day: "☀️ نهاري", sepia: "📜 بيج" };
+  function refreshModeBtn() { $("modeBtn").textContent = MODE_LABEL[settings.mode]; }
+
+  function applyStyle() {
+    let f = "";
+    if (settings.mode === "night") f = "invert(1) hue-rotate(180deg) ";
+    else if (settings.mode === "sepia") f = "sepia(.45) ";
+    f += `brightness(${settings.bright}%) contrast(${settings.contrast}%)`;
+    pagesEl.style.filter = f;
+    docEl.style.filter = f;
+  }
+
+  $("modeBtn").onclick = () => {
+    settings.mode = MODES[(MODES.indexOf(settings.mode) + 1) % MODES.length];
+    saveSettings();
+    refreshModeBtn();
+    applyStyle();
+  };
+
+  function initSliders() {
+    $("brightRange").value = settings.bright;
+    $("contrastRange").value = settings.contrast;
+    $("speedRange").value = settings.speed;
+  }
+  $("brightRange").addEventListener("input", e => { settings.bright = +e.target.value; saveSettings(); applyStyle(); });
+  $("contrastRange").addEventListener("input", e => { settings.contrast = +e.target.value; saveSettings(); applyStyle(); });
+
+  $("zoomIn").onclick = () => { settings.zoom = Math.min(settings.zoom + 0.2, 3); saveSettings(); build(); };
+  $("zoomOut").onclick = () => { settings.zoom = Math.max(settings.zoom - 0.2, 0.6); saveSettings(); build(); };
+
+  function changeFont(delta) {
+    const r = curRatio();
+    settings.font = Math.min(40, Math.max(12, settings.font + delta));
+    saveSettings();
+    docEl.style.fontSize = settings.font + "px";
+    viewer.scrollTop = r * docEl.offsetHeight;
+  }
+  $("fontIn").onclick = () => changeFont(2);
+  $("fontOut").onclick = () => changeFont(-2);
+
+  // ---------- Auto-scroll ----------
+  $("speedRange").addEventListener("input", e => { settings.speed = +e.target.value; saveSettings(); });
+
+  let autoOn = false;
+  function autoStep() {
+    if (!autoOn) return;
+    viewer.scrollTop = viewer.scrollTop + settings.speed * 0.4;
+    requestAnimationFrame(autoStep);
+  }
+  function stopAuto() { autoOn = false; $("autoBtn").textContent = "▶ تمرير تلقائي"; }
+  $("autoBtn").onclick = () => {
+    autoOn = !autoOn;
+    $("autoBtn").textContent = autoOn ? "⏸ إيقاف التمرير" : "▶ تمرير تلقائي";
+    if (autoOn) { closeSheet(); requestAnimationFrame(autoStep); }
+  };
+  viewer.addEventListener("touchstart", stopAuto, { passive: true });
+  viewer.addEventListener("wheel", stopAuto, { passive: true });
+
+  // ---------- Read aloud ----------
+  let speaking = false;
+  function stopSpeech() {
+    speechSynthesis.cancel();
+    speaking = false;
+    $("ttsBtn").textContent = "🔊 استماع";
+  }
+  async function getSpeechText() {
+    if (cur.kind === "pdf") {
+      const p = await cur.pdf.getPage(currentPage());
+      const tc = await p.getTextContent();
+      return tc.items.map(i => i.str).join(" ");
+    }
+    const els = [...docEl.querySelectorAll("p, h1, h2, h3, li")];
+    const i = els.findIndex(e => topOf(e) >= viewer.scrollTop - 10);
+    return (i < 0 ? [] : els.slice(i)).map(e => e.textContent).join(" ");
+  }
+  $("ttsBtn").onclick = async () => {
+    if (!cur) return;
+    if (speaking) { stopSpeech(); return; }
+    const text = (await getSpeechText()).trim();
+    if (!text) { toast("لا يوجد نص للقراءة في هذا الموضع"); return; }
+    const u = new SpeechSynthesisUtterance(text.slice(0, 4000));
+    u.lang = "ar";
+    u.onend = u.onerror = stopSpeech;
+    speaking = true;
+    $("ttsBtn").textContent = "⏹ إيقاف";
+    closeSheet();
+    speechSynthesis.speak(u);
+  };
+
+  // ---------- Misc ----------
+  $("backBtn").onclick = showLibrary;
+
+  document.addEventListener("keydown", e => {
+    if (cur && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+      e.preventDefault();
+      $("searchBtn").click();
+    }
+  });
+
+  window.addEventListener("resize", () => {
+    setBarH();
+    if (cur && cur.kind === "pdf") build();
+  });
+
+  // ---------- Start ----------
+  (async () => {
+    await openDb();
+    applyStyle();
+    refreshModeBtn();
+    await renderLibrary();
+  })();
+</script>
+</body>
+</html>
